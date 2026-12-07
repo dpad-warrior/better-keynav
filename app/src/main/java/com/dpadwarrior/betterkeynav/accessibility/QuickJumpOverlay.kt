@@ -121,7 +121,7 @@ private class QuickJumpOverlayView(context: Context) : View(context) {
     // matching the convention used by browser "link hint" overlays this feature is modeled on.
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = resolveFocusPrimaryColor(context)
+        color = resolveOverlayLabelColor(context)
     }
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -137,7 +137,7 @@ private class QuickJumpOverlayView(context: Context) : View(context) {
 
     private val pageInfoBadgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = resolveFocusPrimaryColor(context)
+        color = resolveOverlayLabelColor(context)
     }
 
     private val pageInfoTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

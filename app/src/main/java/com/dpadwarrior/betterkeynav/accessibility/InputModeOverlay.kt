@@ -72,7 +72,7 @@ private class InputModeOverlayView(context: Context) : View(context) {
 
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = resolveFocusPrimaryColor(context)
+        color = resolveOverlayLabelColor(context)
     }
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

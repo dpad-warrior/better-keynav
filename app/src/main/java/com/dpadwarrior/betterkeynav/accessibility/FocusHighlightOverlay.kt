@@ -97,6 +97,20 @@ internal fun resolveFocusPrimaryColor(context: Context): Int {
     return colorScheme.primary.toArgb()
 }
 
+/**
+ * Fill for overlay labels drawn with white text (hint badges, status and Input Mode banners).
+ * Always the light scheme's primary, a dark tone, so white text stays readable. In dark theme,
+ * [resolveFocusPrimaryColor] gives a pale tone meant for dark text, which washes white text out.
+ */
+internal fun resolveOverlayLabelColor(context: Context): Int {
+    val colorScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        dynamicLightColorScheme(context)
+    } else {
+        lightColorScheme()
+    }
+    return colorScheme.primary.toArgb()
+}
+
 private class FocusHighlightView(context: Context) : View(context) {
 
     private val density = context.resources.displayMetrics.density
