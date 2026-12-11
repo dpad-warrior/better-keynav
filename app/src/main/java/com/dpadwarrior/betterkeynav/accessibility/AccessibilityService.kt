@@ -1174,8 +1174,8 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        // Connect to Shizuku now, not on the first remapped key press: starting the key service
-        // takes ~0.5s, and a press that arrives before it's up has nowhere to go.
+        // Connect to Shizuku now, not on the first remapped key press, so the input manager
+        // binder is already set up and a press that arrives early has somewhere to go.
         shizukuKeyInjector
         val prefs = (application as BetterKeyNav).preferences
         serviceScope.launch { prefs.isAppEnabled.collect { enabled ->
