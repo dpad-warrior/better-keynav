@@ -3,9 +3,9 @@
 Read this before adding tests or changing how keys are handled. It lists what a test should
 protect, not how the test setup is built.
 
-Most of the risk is in key handling: for every event, `BetterKeyNavAccessibilityService.onKeyEvent`
-decides whether to consume it, replace it or pass it on. A wrong answer affects every app on the
-device, including the lockscreen.
+Most of the risk is in key handling: for every event, `KeyPipeline` decides whether to consume it,
+replace it or pass it on, and `BetterKeyNavAccessibilityService` only hands it the events. A wrong
+answer affects every app on the device, including the lockscreen.
 
 ## Choosing a test
 
@@ -35,7 +35,8 @@ in behaviour, and the change should say which.
   ends, the focused window changes, the service is disabled.
 - Two keys overlap: the second goes down before the first comes up.
 - An UP never arrives, or arrives without a DOWN.
-- A held key sends repeated DOWN events.
+- A key is held. The service sees one DOWN and later the UP, because Android adds key repeats after
+  the accessibility filter, so a long press needs a timer.
 - There is no active window, or the focused node disappears mid-sequence.
 - Shizuku is unavailable or stops while in use, so nothing can be injected.
 - The on-screen keyboard opens or closes on its own.
