@@ -120,14 +120,10 @@ class KeyPipeline(
     // reached the app before the session started keeps its UP passing through to the app.
     private var clickModifierDownConsumed = false
 
-    // Set whenever a key DOWN ends the Quick Jump session (back/toggle cancel, or a hint jump -
-    // all of which null out quickJumpTargets). The matching key UP must be swallowed too: the
-    // "quickJumpTargets != null" guard below only matches while the session is still active, but
-    // PhoneWindow fires an app's own Back handling on key UP, not DOWN, so without this the UP
-    // half of the same physical press falls through to super.onKeyEvent() and reaches the
-    // foreground app - e.g. actually navigating it back, right after we've already cancelled the
-    // hint overlay for that same press.
-    private var quickJumpKeyUpToSwallow: Int? = null
+    // Keys whose DOWN Quick Jump consumed (including the one that opened it) and whose UP hasn't
+    // arrived. Their UPs are swallowed even if the session has closed by then, so the app never
+    // sees half a press - PhoneWindow fires an app's own Back handling on key UP, for example.
+    private val quickJumpKeysDown = mutableSetOf<Int>()
 
     // Set when a d-pad DOWN press scrolled the focused element instead of moving focus (see
     // tryScrollWithinFocused): the matching key UP is swallowed too, so the app never sees half
@@ -177,6 +173,13 @@ class KeyPipeline(
         inputModeFromIme = false
         inputModeBanner.hide()
         cancelTouchLock()
+    }
+
+    /** Hint keys must not outlive the screen: the next thing typed may be a lockscreen password. */
+    fun onScreenOff() {
+        if (quickJumpTargets == null) return
+        Log.d("BetterKeyNav", "Quick Jump closed: screen off")
+        exitQuickJump()
     }
 
     /** A rebind invalidates any held/consumed state tracked for the old key. */
@@ -398,6 +401,10 @@ class KeyPipeline(
 
     /** The regular key pipeline. Returns true if the event was consumed. */
     private fun handleKeyEvent(event: KeyInput): Boolean {
+        // A System UI text field wins over an open Quick Jump. Checked first, so that none of the
+        // session's keys - the click modifier included - are taken from a password.
+        closeQuickJumpOverSystemUiTextField()
+
         // The click modifier (held state already tracked in trackClickModifier). During a hint
         // session its DOWN is consumed - it only switches the mode, never picks a hint or
         // cancels - and so is the matching UP, even after the session ends. Outside a session
@@ -419,22 +426,19 @@ class KeyPipeline(
             }
         }
 
+        if (quickJumpTargets == null) {
+            // A new DOWN means an UP still awaited for this key was lost.
+            if (event.action == KeyEvent.ACTION_DOWN) quickJumpKeysDown -= event.keyCode
+            if (event.action == KeyEvent.ACTION_UP && quickJumpKeysDown.remove(event.keyCode)) return true
+        }
+
         screen.activeRoot()?.let { rootNode ->
             // Quick Jump is modal: once active it owns every subsequent key event (digits,
             // paging, cancel) until it jumps or is cancelled/toggled off again.
             if (quickJumpTargets != null) {
+                if (event.action == KeyEvent.ACTION_DOWN) quickJumpKeysDown += event.keyCode
+                if (event.action == KeyEvent.ACTION_UP) quickJumpKeysDown -= event.keyCode
                 handleQuickJumpKeyEvent(event)
-                if (quickJumpTargets == null && event.action == KeyEvent.ACTION_DOWN) {
-                    // This DOWN just ended the session (back/toggle cancel, or a hint jump) -
-                    // swallow the matching UP too, see quickJumpKeyUpToSwallow's kdoc.
-                    quickJumpKeyUpToSwallow = event.keyCode
-                }
-                rootNode.recycle()
-                return true
-            }
-
-            if (event.action == KeyEvent.ACTION_UP && event.keyCode == quickJumpKeyUpToSwallow) {
-                quickJumpKeyUpToSwallow = null
                 rootNode.recycle()
                 return true
             }
@@ -793,6 +797,7 @@ class KeyPipeline(
         quickJumpAlphabet = alphabet
         quickJumpTargets = targets
         quickJumpPageIndex = 0
+        quickJumpKeysDown += triggerEvent.keyCode
         showQuickJumpPage()
         Log.d("BetterKeyNav", "Quick Jump entered with ${targets.size} targets over ${quickJumpPageCount()} page(s)")
     }
@@ -818,6 +823,16 @@ class KeyPipeline(
             settings.dpadRightKeyCode,
             settings.dpadSelectKeyCode,
         )
+
+    private fun closeQuickJumpOverSystemUiTextField() {
+        if (quickJumpTargets == null) return
+        val root = screen.activeRoot() ?: return
+        if (isSystemUiTextFieldFocused(root)) {
+            Log.d("BetterKeyNav", "Quick Jump closed: System UI text field focused")
+            exitQuickJump()
+        }
+        root.recycle()
+    }
 
     private fun exitQuickJump() {
         quickJumpTargets?.forEach { it.node.recycle() }
