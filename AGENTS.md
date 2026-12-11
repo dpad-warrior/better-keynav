@@ -15,7 +15,8 @@ injection, plus overlay windows (`QuickJumpOverlay.kt`, `FocusHighlightOverlay.k
 Whenever you change `AccessibilityService.onKeyEvent`, `KeyPipeline`, its Android adapters
 (`AndroidKeyAdapters.kt`), `QuickJumpOverlay`, `FocusHighlightOverlay`, or anything else that
 intercepts hardware key events, verify it
-end-to-end on the real device plugged in over adb before calling it done (don't use an emulator) — these bugs don't show up in
+end-to-end on the real device plugged in over adb before calling it done (don't use an emulator for
+this; automated smoke tests may run on one, but don't replace this check) — these bugs don't show up in
 unit tests and `adb shell input keyevent` gives false negatives (it never reaches
 `onKeyEvent()`'s accessibility filter pipeline).
 
@@ -23,6 +24,14 @@ On the Titan 2 (no root; SELinux blocks `adb shell sendevent`), that means askin
 the physical keys while you capture `adb logcat`. See
 [`docs/testing/accessibility-key-verification.md`](docs/testing/accessibility-key-verification.md)
 for that workflow, the `sendevent` technique for rooted devices, and the pitfalls.
+
+## Smoke test
+
+`scripts/smoke_test.py` drives the `:testbed` app on an emulator (never on a phone: it replaces the
+app's settings). CI runs it on the release-please PR and by manual trigger
+(`.github/workflows/smoke.yml`). Each testbed screen has a known answer in the script, so change both
+together. It adds no test code to the app; don't use `uiautomator` in it, which suspends
+accessibility services.
 
 ## Shizuku key injection: do not go back to a UserService alone
 

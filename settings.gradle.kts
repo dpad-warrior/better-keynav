@@ -21,4 +21,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "BetterKeyNav"
 include(":app")
+include(":testbed")
  

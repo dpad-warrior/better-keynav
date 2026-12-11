@@ -45,3 +45,6 @@ build/
 
 # Local planning notes
 .plans/
+smoke-logs/
+__pycache__/
+*.pyc

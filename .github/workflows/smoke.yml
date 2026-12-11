@@ -1,0 +1,163 @@
+name: Smoke test
+
+# End-to-end test on an emulator (scripts/smoke_test.py): on the release-please PR, and by hand.
+# A PR can't read another PR's caches, only main's. So pushes to main fill the caches and every
+# other run only restores them. The emulator snapshot isn't cached: restoring 2 GB saved about 13s
+# of boot time.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Bump to throw away all caches.
+  CACHE_VERSION: v1
+  API_LEVEL: 36 # The app's targetSdk.
+  EMULATOR_OPTIONS: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+  SHIZUKU_URL: https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk
+  SHIZUKU_SHA256: 6e273ab0e991c4e79bc8b1bbb9b9dd739ccac1a8712a541a214078886b7b790f
+
+jobs:
+  smoke:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-please--'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v4
+
+      - name: Restore Gradle cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: smoke-${{ env.CACHE_VERSION }}-gradle-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: smoke-${{ env.CACHE_VERSION }}-gradle-
+
+      - name: Build debug APKs
+        run: ./gradlew :app:assembleDebug :testbed:assembleDebug --build-cache
+
+      - name: Restore Shizuku APK
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/shizuku
+          key: smoke-${{ env.CACHE_VERSION }}-shizuku-${{ env.SHIZUKU_SHA256 }}
+
+      - name: Fetch and verify Shizuku
+        run: |
+          mkdir -p ~/shizuku
+          [ -f ~/shizuku/shizuku.apk ] || curl -sSfL --retry 3 -o ~/shizuku/shizuku.apk "$SHIZUKU_URL"
+          echo "$SHIZUKU_SHA256  $HOME/shizuku/shizuku.apk" | sha256sum -c
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Smoke test
+        id: first
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SMOKE_STARTED: ${{ github.workspace }}/.smoke-started
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-boot-timeout: 300
+          emulator-options: ${{ env.EMULATOR_OPTIONS }}
+          script: python3 scripts/smoke_test.py --shizuku-apk "$HOME/shizuku/shizuku.apk"
+
+      # Retry only if the emulator never booted. A failed test case is a failure, not a retry.
+      - name: Smoke test again after a boot failure
+        id: retry
+        if: steps.first.outcome == 'failure' && hashFiles('.smoke-started') == ''
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SMOKE_STARTED: ${{ github.workspace }}/.smoke-started
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-boot-timeout: 600
+          emulator-options: ${{ env.EMULATOR_OPTIONS }}
+          script: python3 scripts/smoke_test.py --shizuku-apk "$HOME/shizuku/shizuku.apk"
+
+      - name: Report the failed test
+        if: steps.first.outcome == 'failure' && steps.retry.outcome == 'skipped'
+        run: exit 1
+
+      - name: Upload logs of failed cases
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-logs
+          path: smoke-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Saves whatever is missing from the caches. When nothing is, it only restores them, which stops
+  # GitHub evicting them as unused.
+  warm-cache:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache Gradle
+        id: gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: smoke-${{ env.CACHE_VERSION }}-gradle-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+
+      - name: Cache Shizuku APK
+        id: shizuku
+        uses: actions/cache@v6
+        with:
+          path: ~/shizuku
+          key: smoke-${{ env.CACHE_VERSION }}-shizuku-${{ env.SHIZUKU_SHA256 }}
+
+      - uses: actions/setup-java@v6
+        if: steps.gradle.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v4
+        if: steps.gradle.outputs.cache-hit != 'true'
+
+      - name: Build debug APKs
+        if: steps.gradle.outputs.cache-hit != 'true'
+        run: ./gradlew :app:assembleDebug :testbed:assembleDebug --build-cache
+
+      - name: Fetch and verify Shizuku
+        if: steps.shizuku.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/shizuku
+          curl -sSfL --retry 3 -o ~/shizuku/shizuku.apk "$SHIZUKU_URL"
+          echo "$SHIZUKU_SHA256  $HOME/shizuku/shizuku.apk" | sha256sum -c
