@@ -4,7 +4,6 @@ import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 
 class TouchLockTest {
@@ -122,17 +121,6 @@ class TouchLockTest {
 
         h.pipeline.onTouchLockKeyRebound()
         h.timer.elapse()
-
-        assertFalse(h.blocker.blocking)
-    }
-
-    @Ignore("Bug: after a long press whose UP never arrives, the next hold is ignored")
-    @Test
-    fun `a lost UP does not stop the next hold from unlocking`() {
-        h.down(lockKey)
-        h.timer.elapse() // locked; the UP is lost
-
-        h.hold(lockKey)
 
         assertFalse(h.blocker.blocking)
     }

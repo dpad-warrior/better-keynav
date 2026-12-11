@@ -59,7 +59,6 @@ class FakeNode(
     override var textSelectionEnd = textSelectionStart
 
     var focused = false
-    var focusRequests = 0
     var clicks = 0
     val scrolls = mutableListOf<ScrollAction>()
 
@@ -81,7 +80,6 @@ class FakeNode(
     override fun findInputFocus(): FakeNode? = tree().firstOrNull { it.focused }
 
     override fun focus(): Boolean {
-        focusRequests++
         if (!isFocusable) return false
         generateSequence(this) { it.parent }.last().tree().forEach { it.focused = false }
         focused = true

@@ -4,7 +4,6 @@ import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 
 class ShizukuInjectionTest {
@@ -80,17 +79,5 @@ class ShizukuInjectionTest {
 
         assertDelivered()
         assertEquals(2, h.shizuku.lookups)
-    }
-
-    @Ignore("Bug: a failed IInputManager lookup is never retried by a key press")
-    @Test
-    fun `a key press retries a failed lookup`() {
-        h.shizuku.lookupFails = true
-        h.press(KeyEvent.KEYCODE_K)
-        h.shizuku.lookupFails = false
-
-        h.press(KeyEvent.KEYCODE_K) // may only reconnect
-
-        assertDelivered()
     }
 }

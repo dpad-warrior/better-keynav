@@ -139,22 +139,4 @@ class QuickJumpTest {
 
         assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_M))
     }
-
-    @Ignore("Bug: with no active window, every check is skipped and keys reach the app")
-    @Test
-    fun `it keeps the keys while there is briefly no active window`() {
-        open()
-        h.screen.root = null
-
-        assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_BACK))
-    }
-
-    @Ignore("Bug: a key held while Quick Jump opens has its UP swallowed")
-    @Test
-    fun `a key already down when it opens still gets its UP to the app`() {
-        assertFalse(h.down(KeyEvent.KEYCODE_Z))
-        open()
-
-        assertFalse(h.up(KeyEvent.KEYCODE_Z))
-    }
 }

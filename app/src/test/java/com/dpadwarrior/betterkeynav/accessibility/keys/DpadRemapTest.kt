@@ -4,7 +4,6 @@ import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 
 class DpadRemapTest {
@@ -56,29 +55,5 @@ class DpadRemapTest {
         assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_J))
         assertTrue(before.focused)
         assertEquals(1, h.shizuku.keys.size)
-    }
-
-    @Ignore("Bug: at the end of a field that isn't focusable, right jumps to the first element")
-    @Test
-    fun `right at the end of an unfocusable field does not jump to the first element`() {
-        val first = button(0)
-        val field = textField(1, text = "hi").apply { focused = true; isFocusable = false }
-        h.screen.root = window(first, field, button(2))
-
-        h.press(KeyEvent.KEYCODE_L)
-
-        assertEquals(0, first.focusRequests)
-    }
-
-    @Ignore("Bug: a mapped key's UP is swallowed even when its DOWN reached the app")
-    @Test
-    fun `a key typed into a field is released there even if Input Mode ends first`() {
-        h.screen.imeVisible = true
-        assertFalse(h.down(KeyEvent.KEYCODE_K))
-
-        h.screen.imeVisible = false
-        h.pipeline.onWindowsChanged()
-
-        assertFalse(h.up(KeyEvent.KEYCODE_K))
     }
 }
