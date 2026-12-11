@@ -67,6 +67,10 @@ android {
         aidl = true
         buildConfig = true
     }
+    testOptions {
+        // JVM tests run the real key handling, which logs through android.util.Log.
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {

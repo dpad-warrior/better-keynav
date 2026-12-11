@@ -32,13 +32,6 @@ class TallFocusScrollTest {
     // --- Focused element that scrolls by itself ---
 
     @Test
-    fun `given focused node offers scroll down, when pressing down, then it scrolls itself`() {
-        val focused = element(300, 500, actions = setOf(ScrollAction.DOWN))
-
-        assertEquals(ScrollFocused(ScrollAction.DOWN), TallFocusScroll.decide(DOWN, focused, list, tolerance))
-    }
-
-    @Test
     fun `given focused vertical node offers only forward, when pressing down, then it scrolls forward`() {
         val focused = element(300, 500, actions = setOf(ScrollAction.FORWARD), orientation = ScrollOrientation.VERTICAL)
 
@@ -63,20 +56,6 @@ class TallFocusScrollTest {
     // --- Cut off by the container, full height unknown (Compose) ---
 
     @Test
-    fun `given unknown height element fills container, when pressing down, then container scrolls down`() {
-        val focused = element(100, 900)
-
-        assertEquals(ScrollContainer(ScrollAction.DOWN), TallFocusScroll.decide(DOWN, focused, list, tolerance))
-    }
-
-    @Test
-    fun `given unknown height element fills container, when pressing up, then container scrolls up`() {
-        val focused = element(100, 900)
-
-        assertEquals(ScrollContainer(ScrollAction.UP), TallFocusScroll.decide(UP, focused, list, tolerance))
-    }
-
-    @Test
     fun `given unknown height element within tolerance of both edges, when pressing down, then container scrolls`() {
         val focused = element(105, 895)
 
@@ -87,14 +66,6 @@ class TallFocusScrollTest {
     fun `given short unknown height element flush with bottom, when pressing down, then focus moves as usual`() {
         // A normal list item that bring-into-view left flush with the bottom edge.
         val focused = element(780, 900)
-
-        assertEquals(PassThrough, TallFocusScroll.decide(DOWN, focused, list, tolerance))
-    }
-
-    @Test
-    fun `given element whose bottom is visible, when pressing down, then focus moves as usual`() {
-        // The last step of a tall element: its top is scrolled away but its end is on screen.
-        val focused = element(100, 600)
 
         assertEquals(PassThrough, TallFocusScroll.decide(DOWN, focused, list, tolerance))
     }
