@@ -55,12 +55,7 @@ It should run on Android 8.1 and newer, but other devices are less tested, and t
 
 ## Shizuku (only needed for D-pad remapping)
 
-To enable D-Pad remapping, BetterKeyNav uses **Shizuku** - specifically v13.5.4, installed from [Shizuku's GitHub releases](https://github.com/RikkaApps/Shizuku/releases/tag/v13.5.4). **You only need Shizuku for D-pad remapping.** Every other feature works without it.
-
-> ⚠️ **Shizuku 13.6.0 is known to break D-pad remapping** (confirmed on the Titan Pocket + Titan 2 Elite): Shizuku
-> fails to start BetterKeyNav's key service. If you find that **remapped keys silently do nothing** without any
-> error, check your Shizuku version first. The Play Store version can auto-update you back
-> to 13.6.0, so either install from GitHub or turn off auto-update for Shizuku.
+To enable D-Pad remapping, BetterKeyNav uses **Shizuku**, which you can install from [Shizuku's GitHub releases](https://github.com/RikkaApps/Shizuku/releases). **You only need Shizuku for D-pad remapping.** Every other feature works without it.
 
 ## License
 

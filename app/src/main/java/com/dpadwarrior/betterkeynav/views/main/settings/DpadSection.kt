@@ -44,8 +44,7 @@ fun SectionScope.dpadRows(
                     stop = FocusStop.SHIZUKU_STATUS,
                     stops = stops,
                     title = "Starting Shizuku key service…",
-                    description = "Remapped keys do nothing until it runs. If this stays, check your " +
-                        "Shizuku version (13.6.0 breaks it - see the README)",
+                    description = "Remapped keys do nothing until it runs. If this stays, restart Shizuku",
                     onClick = {},
                     dimmed = dimmed
                 )

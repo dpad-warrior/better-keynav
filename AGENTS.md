@@ -22,3 +22,36 @@ On the Titan 2 (no root; SELinux blocks `adb shell sendevent`), that means askin
 the physical keys while you capture `adb logcat`. See
 [`docs/testing/accessibility-key-verification.md`](docs/testing/accessibility-key-verification.md)
 for that workflow, the `sendevent` technique for rooted devices, and the pitfalls.
+
+## Shizuku key injection: do not go back to a UserService alone
+
+`ShizukuKeyInjector` calls the hidden `IInputManager.injectInputEvent` through
+`ShizukuBinderWrapper`, from our own process. It deliberately starts no Shizuku UserService
+([issue #28](https://github.com/dpad-warrior/better-keynav/issues/28)): on some firmware, Shizuku's
+UserService starter crashes before any of our code runs.
+
+| Starter step | Shizuku 13.5.4 | Shizuku 13.6.0 | Firmware that crashes there |
+|---|---|---|---|
+| `systemMain()` creates an `Application` for package `android` | yes | yes | Sidephone |
+| `makeApplication()` creates one for our package | no | yes | MediaTek (Titan phones) |
+
+Confirmed:
+
+- The Shizuku-API source pinned by each version makes the calls in the table.
+- Titan 2 (Android 16), 13.6.0: the UserService hit an NPE in `LoadedApk.makeApplicationInner`.
+- Titan Pocket (Android 11), 13.5.4: the UserService worked.
+- Sidephone, 13.5.4 (reporter's log): NPE in a `GmsCompat` hook under `systemMain()`.
+- The current injection works on the Titan 2 (13.6.0) and Titan Pocket (13.5.4).
+
+Reported or inferred, not confirmed:
+
+- MediaTek's added code skips package `android` (from reporters decompiling their firmware, in
+  [RikkaApps/Shizuku#1198](https://github.com/RikkaApps/Shizuku/issues/1198)).
+- The Titan Pocket's UserService crashes on 13.6.0 for the same reason (reported; no log seen).
+- The Sidephone's null string is the process name and its firmware derives from GrapheneOS. The
+  crashing hook's source wasn't found.
+- The current injection works on the Sidephone (reported by the author of the change).
+
+The risk in this approach is Android's hidden API restrictions: Android 16 logs both reflective
+calls as `unsupported` but allowed. Retest key injection on a real device when raising `targetSdk`
+or supporting a new Android version.
