@@ -2,7 +2,8 @@ name: Smoke test
 
 # End-to-end test on an emulator (scripts/smoke_test.py): on the release-please PR, and by hand.
 # A PR can't read another PR's caches, only main's. So pushes to main fill the caches and every
-# other run only restores them, which also keeps one copy of the 2 GB emulator snapshot.
+# other run only restores them. The emulator snapshot isn't cached: restoring 2 GB saved about 13s
+# of boot time.
 on:
   pull_request:
     branches: [main]
@@ -72,14 +73,6 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Restore emulator snapshot
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.android/avd/*
-            ~/.android/adb*
-          key: smoke-${{ env.CACHE_VERSION }}-avd-${{ env.API_LEVEL }}
-
       - name: Smoke test
         id: first
         continue-on-error: true
@@ -108,7 +101,7 @@ jobs:
           arch: x86_64
           force-avd-creation: false
           emulator-boot-timeout: 600
-          emulator-options: -no-snapshot-load ${{ env.EMULATOR_OPTIONS }}
+          emulator-options: ${{ env.EMULATOR_OPTIONS }}
           script: python3 scripts/smoke_test.py --shizuku-apk "$HOME/shizuku/shizuku.apk"
 
       - name: Report the failed test
@@ -149,15 +142,6 @@ jobs:
           path: ~/shizuku
           key: smoke-${{ env.CACHE_VERSION }}-shizuku-${{ env.SHIZUKU_SHA256 }}
 
-      - name: Cache emulator snapshot
-        id: avd
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.android/avd/*
-            ~/.android/adb*
-          key: smoke-${{ env.CACHE_VERSION }}-avd-${{ env.API_LEVEL }}
-
       - uses: actions/setup-java@v6
         if: steps.gradle.outputs.cache-hit != 'true'
         with:
@@ -177,22 +161,3 @@ jobs:
           mkdir -p ~/shizuku
           curl -sSfL --retry 3 -o ~/shizuku/shizuku.apk "$SHIZUKU_URL"
           echo "$SHIZUKU_SHA256  $HOME/shizuku/shizuku.apk" | sha256sum -c
-
-      - name: Enable KVM
-        if: steps.avd.outputs.cache-hit != 'true'
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Create emulator snapshot
-        if: steps.avd.outputs.cache-hit != 'true'
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ env.API_LEVEL }}
-          target: google_apis
-          arch: x86_64
-          force-avd-creation: false
-          # Unlike the test runs, this one saves the snapshot when the emulator stops.
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: echo "snapshot generated"

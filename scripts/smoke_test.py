@@ -132,6 +132,7 @@ def find_keyboards():
             for key in re.findall(r"\bKEY_\w+", line):
                 if key in LINUX:
                     keyboards.setdefault(key, []).append(device)
+    print("input devices per key: " + "; ".join(f"{k}={','.join(v)}" for k, v in sorted(keyboards.items())))
     missing = sorted(set(LINUX) - set(keyboards))
     if missing:
         print(f"WARNING: no input device has {', '.join(missing)}; cases using them will fail")
@@ -289,7 +290,7 @@ def case(name, log_dir, recover):
         with open(path, "w") as file:
             file.write(adb("logcat", "-d", "-v", "time", check=False))
         for tag in ("BetterKeyNav", "Testbed"):
-            for line in log_lines(tag)[-20:]:
+            for line in log_lines(tag)[-40:]:
                 print(f"    {tag}: {line}")
         # So one failure (Quick Jump left open, Shizuku left stopped) doesn't fail the next case.
         if recover:
