@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Ignore
 import org.junit.Test
 
 class TouchLockTest {
@@ -121,6 +122,21 @@ class TouchLockTest {
 
         h.pipeline.onTouchLockKeyRebound()
         h.timer.elapse()
+
+        assertFalse(h.blocker.blocking)
+    }
+
+    // Seen on an Android 16 emulator: turning the lock on or off re-registers the input filter while
+    // the key is still down, so the key's UP never reaches the pipeline. Holds then work only every
+    // other time: lock, nothing, unlock.
+    @Ignore("Bug: after a toggle whose UP never arrives, the next hold is ignored")
+    @Test
+    fun `a hold after a toggle whose UP was lost still toggles back`() {
+        h.down(lockKey)
+        h.timer.elapse()
+        assertTrue(h.blocker.blocking)
+
+        h.hold(lockKey)
 
         assertFalse(h.blocker.blocking)
     }
