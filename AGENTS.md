@@ -25,6 +25,14 @@ the physical keys while you capture `adb logcat`. See
 [`docs/testing/accessibility-key-verification.md`](docs/testing/accessibility-key-verification.md)
 for that workflow, the `sendevent` technique for rooted devices, and the pitfalls.
 
+## Smoke test
+
+`scripts/smoke_test.py` drives the `:testbed` app on an emulator (never on a phone: it replaces the
+app's settings). CI runs it on the release-please PR and by manual trigger
+(`.github/workflows/smoke.yml`). Each testbed screen has a known answer in the script, so change both
+together. It adds no test code to the app; don't use `uiautomator` in it, which suspends
+accessibility services.
+
 ## Shizuku key injection: do not go back to a UserService alone
 
 `ShizukuKeyInjector` calls the hidden `IInputManager.injectInputEvent` through
