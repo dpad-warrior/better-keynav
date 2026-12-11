@@ -16,9 +16,9 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "app_prefs")
 
-class AppPreferences(context: Context) {
+class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
-    private val dataStore = context.applicationContext.dataStore
+    constructor(context: Context) : this(context.applicationContext.dataStore)
 
     private val APP_ENABLED = booleanPreferencesKey("app_enabled")
     private val FOCUS_HIGHLIGHT_ENABLED = booleanPreferencesKey("focus_highlight_enabled")

@@ -42,3 +42,6 @@ build/
 *.jks
 # Device screenshots taken while testing
 .screenshots/
+
+# Local planning notes
+.plans/
