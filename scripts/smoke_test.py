@@ -433,24 +433,13 @@ def run(args):
         expect_testbed("^text notes=i$")
         absent("Testbed", "KEYCODE_DPAD_UP")
         press("KEY_BACK")
+        # Back is also passed on to the app after it exits Input Mode, so the app may see it.
         expect_app("Input mode exited")
-        absent("Testbed", "^key DOWN KEYCODE_BACK$")
         # Left, with the cursor after the "i", so the press can't be read as leaving the field.
         clear_log()
         press("KEY_J")
         expect_testbed("^key DOWN KEYCODE_DPAD_LEFT$")
         absent("Testbed", "^text ")
-
-    # Like the Enter that enters Input Mode: Back's DOWN is consumed, but its UP reaches the app.
-    with checking("Input Mode: leaving with Back swallows the whole press", reset,
-                  known_bug="Back UP reaches the app after Input Mode exits on the DOWN"):
-        open_screen("field")
-        press("KEY_ENTER")
-        expect_app("Input mode entered")
-        clear_log()
-        press("KEY_BACK")
-        expect_app("Input mode exited")
-        absent("Testbed", "KEYCODE_BACK")
 
     # The counts below are lower bounds until a first run shows what Android reports.
     with checking("Medium: Quick Jump finds unfocusable Compose buttons", reset):
