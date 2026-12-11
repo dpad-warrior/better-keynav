@@ -34,6 +34,7 @@ class Screen(val root: View, val initialFocus: View)
 fun buildScreen(context: Context, name: String): Screen = when (name) {
     "easy" -> easy(context)
     "medium" -> medium(context)
+    "field" -> field(context)
     "tall" -> tall(context)
     "web" -> web(context)
     "carousel" -> carousel(context)
@@ -79,6 +80,16 @@ private fun medium(context: Context): Screen {
         addView(notes, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
     return Screen(root, search)
+}
+
+/** A multi-line field, where Enter doesn't move focus on to the next field. */
+private fun field(context: Context): Screen {
+    val notes = field(context, "notes", multiLine = true)
+    val root = column(context).apply {
+        addView(notes, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        addView(button(context, "other"))
+    }
+    return Screen(root, notes)
 }
 
 /** One focusable element three screens high. */

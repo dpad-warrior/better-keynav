@@ -272,32 +272,45 @@ def prepare(args):
 # --- Checks ---------------------------------------------------------------------------------------
 
 @contextlib.contextmanager
-def case(name, log_dir, recover):
+def case(name, log_dir, recover, known_bug=None):
+    """Runs one check. A case marked with a known bug must fail, and fails the run if it passes."""
     print(f"--- {name}", flush=True)
     started = time.monotonic()
+    error = None
     try:
         adb("logcat", "-b", "crash", "-c", check=False)
         yield
         crashes = adb("logcat", "-b", "crash", "-d", check=False)
         if APP in crashes:
             raise Failure("crash:\n" + crashes[-3000:])
+    except (Failure, subprocess.TimeoutExpired) as caught:
+        error = caught
+    if error is None and not known_bug:
         print(f"PASS {name} ({time.monotonic() - started:.0f}s)", flush=True)
-    except (Failure, subprocess.TimeoutExpired) as error:
+        return
+    if error is None:
+        failures.append(name)
+        print(f"FAIL {name}: passed, but is marked as a known bug ({known_bug}). "
+              "Remove the marker if it is fixed.", flush=True)
+        return
+    if known_bug:
+        print(f"XFAIL {name}: {error}\n    known bug: {known_bug}", flush=True)
+    else:
         failures.append(name)
         print(f"FAIL {name}: {error}", flush=True)
-        os.makedirs(log_dir, exist_ok=True)
-        path = os.path.join(log_dir, re.sub(r"\W+", "-", name) + ".log")
-        with open(path, "w") as file:
-            file.write(adb("logcat", "-d", "-v", "time", check=False))
-        for tag in ("BetterKeyNav", "Testbed"):
-            for line in log_lines(tag)[-40:]:
-                print(f"    {tag}: {line}")
-        # So one failure (Quick Jump left open, Shizuku left stopped) doesn't fail the next case.
-        if recover:
-            try:
-                recover()
-            except (Failure, subprocess.TimeoutExpired) as recovery_error:
-                print(f"    could not recover: {recovery_error}")
+    os.makedirs(log_dir, exist_ok=True)
+    path = os.path.join(log_dir, re.sub(r"\W+", "-", name) + ".log")
+    with open(path, "w") as file:
+        file.write(adb("logcat", "-d", "-v", "time", check=False))
+    for tag in ("BetterKeyNav", "Testbed"):
+        for line in log_lines(tag)[-40:]:
+            print(f"    {tag}: {line}")
+    # So one failure (Quick Jump left open, Shizuku left stopped) doesn't fail the next case.
+    if recover:
+        try:
+            recover()
+        except (Failure, subprocess.TimeoutExpired) as recovery_error:
+            print(f"    could not recover: {recovery_error}")
 
 
 def expect_dpad(key, direction, focus):
@@ -332,8 +345,8 @@ def open_quick_jump(targets=None, pages=None, minimum=None):
 
 
 def run(args):
-    def checking(name, recover=None):
-        return case(name, args.log_dir, recover)
+    def checking(name, recover=None, known_bug=None):
+        return case(name, args.log_dir, recover, known_bug)
 
     def reset():
         if not shizuku_running():
@@ -401,13 +414,23 @@ def run(args):
         press("KEY_0")
         expect_testbed("^focus b11$")
 
-    with checking("Input Mode: mapped keys type, Back leaves", reset):
+    # The Enter that starts Input Mode is consumed, but its UP reaches the app. A single-line field
+    # reacts to that UP by moving focus to the next field, so the typing lands in the wrong place.
+    with checking("Input Mode: entering swallows the whole Enter press", reset,
+                  known_bug="Enter UP reaches the app (ignored test InputModeTest)"):
         open_screen("medium")
+        press("KEY_ENTER")
+        expect_app("Input mode entered")
+        absent("Testbed", "^key UP KEYCODE_ENTER$")
+        absent("Testbed", "^focus notes$")
+
+    with checking("Input Mode: mapped keys type, Back leaves", reset):
+        open_screen("field")
         press("KEY_ENTER")
         expect_app("Input mode entered")
         clear_log()
         press("KEY_I")
-        expect_testbed("^text search=i$")
+        expect_testbed("^text notes=i$")
         absent("Testbed", "KEYCODE_DPAD_UP")
         press("KEY_BACK")
         expect_app("Input mode exited")
@@ -421,7 +444,7 @@ def run(args):
     # The counts below are lower bounds until a first run shows what Android reports.
     with checking("Medium: Quick Jump finds unfocusable Compose buttons", reset):
         open_screen("medium")
-        open_quick_jump(minimum=4)
+        open_quick_jump(targets=4)
         press("KEY_BACK")
 
     with checking("Tall element: d-pad scrolls it", reset):
@@ -468,9 +491,25 @@ def run(args):
         open_screen("easy")
         press("KEY_N", hold=1.5)
         expect_app("Touch lock enabled")
+        print("    after the first hold: " + "; ".join(log_lines("BetterKeyNav")))
         clear_log()
         press("KEY_N", hold=1.5)
-        expect_app("Touch lock disabled")
+        try:
+            expect_app("Touch lock disabled")
+        except Failure:
+            # Diagnostics for the failure: do keys still reach the app, and does a third hold work?
+            clear_log()
+            press("KEY_I")
+            time.sleep(1)
+            print("    after pressing I: " + "; ".join(
+                log_lines("BetterKeyNav") + log_lines("Testbed")))
+            print("    dumpsys: " + " | ".join(
+                line.strip() for line in shell("dumpsys accessibility").splitlines()
+                if re.search(r"filter|touch|motion|Bound services", line, re.I)))
+            clear_log()
+            press("KEY_N", hold=1.5)
+            print("    after a third hold: " + "; ".join(log_lines("BetterKeyNav")))
+            raise
 
     with checking("App disabled: keys pass through", reset):
         restart_app({**SETTINGS, "app_enabled": False})
