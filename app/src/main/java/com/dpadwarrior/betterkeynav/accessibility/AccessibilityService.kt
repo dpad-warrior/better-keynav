@@ -2,6 +2,10 @@ package com.dpadwarrior.betterkeynav.accessibility
 
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Rect
 import android.util.Log
 import android.view.KeyEvent
@@ -50,6 +54,11 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
             longPressTimer = MainLooperLongPressTimer(),
         )
     }
+
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) = pipeline.onScreenOff()
+    }
+    private var isScreenOffReceiverRegistered = false
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         when (event?.eventType) {
@@ -150,6 +159,8 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
         // Connect to Shizuku now, not on the first remapped key press, so the input manager
         // binder is already set up and a press that arrives early has somewhere to go.
         (application as BetterKeyNav).shizukuKeyInjector
+        registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        isScreenOffReceiverRegistered = true
         val prefs = (application as BetterKeyNav).preferences
         serviceScope.launch { prefs.isAppEnabled.collect { enabled ->
             settings.appEnabled = enabled
@@ -199,6 +210,7 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (isScreenOffReceiverRegistered) unregisterReceiver(screenOffReceiver)
         focusHighlightOverlay.hide()
         pipeline.destroy()
         serviceScope.cancel()
