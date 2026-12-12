@@ -1,6 +1,7 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
 import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -9,6 +10,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
 import com.dpadwarrior.betterkeynav.accessibility.HintAction
@@ -55,7 +60,7 @@ fun SettingsList(
                     onClick = { onAction(SettingsAction.SetHintStyle(state.quickJumpHintStyle.other)) },
                     dimmed = dimmed
                 ) {
-                    ValueText(state.quickJumpHintStyle.label)
+                    ValueText(state.quickJumpHintStyle.label, QuickJumpHintStyle.entries.map { it.label })
                 }
             }
             row {
@@ -80,7 +85,7 @@ fun SettingsList(
                     onClick = { onAction(SettingsAction.SetHintTapAction(state.hintTapAction.opposite)) },
                     dimmed = dimmed
                 ) {
-                    ValueText(if (state.hintTapAction == HintAction.CLICK) "Click" else "Focus")
+                    ValueText(if (state.hintTapAction == HintAction.CLICK) "Click" else "Focus", listOf("Click", "Focus"))
                 }
             }
             row {
@@ -88,12 +93,23 @@ fun SettingsList(
                     stop = FocusStop.HINT_HOLD_ACTION,
                     stops = stops,
                     title = "Hold a label",
-                    description = state.hintHoldAction.description(state.hintTapAction),
+                    description = "What holding the key on a label does",
                     onClick = { onAction(SettingsAction.SetHintHoldAction(state.hintHoldAction.next)) },
                     dimmed = dimmed
                 ) {
-                    ValueText(state.hintHoldAction.label)
+                    ValueText(state.hintHoldAction.label, HintHoldAction.entries.map { it.label })
                 }
+            }
+            row {
+                LinkRow(
+                    stop = FocusStop.SIMULATED_TAP_APPS,
+                    stops = stops,
+                    title = "Real touch apps",
+                    summary = "Click and long-press with a real touch, for apps that ignore " +
+                        "them. ${appFilterSummary(state.simulatedTapAppFilterMode, state.simulatedTapAppList.size)}",
+                    onClick = { onAction(SettingsAction.OpenAppFilter(AppFilterFeature.SIMULATED_TAP)) },
+                    dimmed = dimmed
+                )
             }
         }
 
@@ -107,7 +123,7 @@ fun SettingsList(
                     onClick = { onAction(SettingsAction.SetOverlayColor(state.overlayStyle.color.next)) },
                     dimmed = dimmed
                 ) {
-                    ValueText(state.overlayStyle.color.label)
+                    ValueText(state.overlayStyle.color.label, OverlayColor.entries.map { it.label })
                 }
             }
             row {
@@ -119,7 +135,7 @@ fun SettingsList(
                     onClick = { onAction(SettingsAction.SetOverlayOpacity(nextOpacity(state.overlayStyle.opacityPercent))) },
                     dimmed = dimmed
                 ) {
-                    ValueText("${state.overlayStyle.opacityPercent}%")
+                    ValueText("${state.overlayStyle.opacityPercent}%", listOf("100%"))
                 }
             }
         }
@@ -249,14 +265,29 @@ fun SettingsList(
     }
 }
 
-/** A row's current value, shown on its right; pressing the row moves to the next value. */
+/**
+ * A row's current value, shown on its right; pressing the row moves to the next value. Sized to
+ * the widest of [allValues], so cycling through them never resizes the row or rewraps its text.
+ */
 @Composable
-private fun ValueText(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary
-    )
+private fun ValueText(text: String, allValues: List<String>) {
+    Box(contentAlignment = Alignment.CenterEnd) {
+        // Invisible, just to take up the widest value's room.
+        for (value in allValues) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                modifier = Modifier.alpha(0f).clearAndSetSemantics {}
+            )
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1
+        )
+    }
 }
 
 private val HintHoldAction.label: String
@@ -265,13 +296,6 @@ private val HintHoldAction.label: String
         HintHoldAction.LONG_PRESS -> "Long-press"
         HintHoldAction.OPPOSITE -> "Opposite"
     }
-
-private fun HintHoldAction.description(tapAction: HintAction): String = when (this) {
-    HintHoldAction.OFF -> "Same as a tap, which then acts as soon as the key goes down"
-    HintHoldAction.LONG_PRESS -> "Long-presses the item, like holding a finger on it"
-    HintHoldAction.OPPOSITE ->
-        "${if (tapAction == HintAction.CLICK) "Focuses" else "Clicks"} the item, the opposite of a tap"
-}
 
 private val HintHoldAction.next: HintHoldAction
     get() = HintHoldAction.entries[(ordinal + 1) % HintHoldAction.entries.size]

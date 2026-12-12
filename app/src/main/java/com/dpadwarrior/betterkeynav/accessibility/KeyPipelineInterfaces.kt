@@ -62,6 +62,12 @@ interface KeyScreen {
     fun elementOverride(elementType: AppAccessibilityConfig.ElementType, root: ScreenNode): ScreenNode?
 
     fun performGlobalAction(action: Int): Boolean
+
+    /**
+     * Touches the screen at the center of [bounds], like a finger: a short tap, or a long press
+     * with [long]. Returns false if the gesture couldn't be dispatched.
+     */
+    fun tap(bounds: HintBounds, long: Boolean): Boolean
 }
 
 /** Facts about the hardware keyboard. */
@@ -134,6 +140,10 @@ interface KeySettings {
 
     /** What holding a hint key does. */
     val hintHoldAction: HintHoldAction
+
+    /** Apps where a hint's click or long-press is a real touch on the screen instead. */
+    val simulatedTapAppFilterMode: AppFilterMode
+    val simulatedTapAppList: Set<String>
     val touchLockKeyCode: Int?
     val touchLockAppFilterMode: AppFilterMode
     val touchLockAppList: Set<String>
@@ -160,6 +170,8 @@ class MutableKeySettings(private val capturingKey: () -> Boolean = { false }) : 
     @Volatile override var clickModifierKeyCode: Int? = null
     @Volatile override var hintTapAction = HintAction.FOCUS
     @Volatile override var hintHoldAction = HintHoldAction.LONG_PRESS
+    @Volatile override var simulatedTapAppFilterMode = AppFilterMode.ONLY_SELECTED
+    @Volatile override var simulatedTapAppList: Set<String> = emptySet()
     @Volatile override var touchLockKeyCode: Int? = null
     @Volatile override var touchLockAppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED
     @Volatile override var touchLockAppList: Set<String> = emptySet()

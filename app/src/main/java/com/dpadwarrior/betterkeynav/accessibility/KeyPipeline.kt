@@ -1019,8 +1019,8 @@ class KeyPipeline(
         }
         when (action) {
             HintAction.FOCUS -> target?.node?.let(::focusHintTarget)
-            HintAction.CLICK -> target?.node?.click()
-            HintAction.LONG_CLICK -> target?.node?.let(::longClickHintTarget)
+            HintAction.CLICK -> target?.let { if (!simulateTap(it, long = false)) it.node.click() }
+            HintAction.LONG_CLICK -> target?.let { if (!simulateTap(it, long = true)) longClickHintTarget(it.node) }
         }
 
         // Clicking an input element starts editing it, so go straight to Input Mode (state 2)
@@ -1063,6 +1063,33 @@ class KeyPipeline(
             if (modifierName != null) "Can't focus that - hold $modifierName to click it"
             else "Can't focus that - set a click modifier to click it"
         )
+    }
+
+    /**
+     * In the apps the user picked, clicks and long-presses a hint target with a real touch at its
+     * center instead of an accessibility action, for apps that ignore those (Telegram, some
+     * games and custom views). Returns false when it didn't touch, so the caller falls back to
+     * the accessibility action.
+     *
+     * Never in System UI: a touch there could land on a PIN pad key next to the labeled one.
+     * Never while Touch Lock blocks the screen, which would swallow it or be bypassed by it.
+     */
+    private fun simulateTap(target: HintTarget<ScreenNode>, long: Boolean): Boolean {
+        val packageName = target.node.packageName?.toString() ?: return false
+        if (packageName == SYSTEM_UI_PACKAGE) return false
+        val inList = packageName in settings.simulatedTapAppList
+        val applies = when (settings.simulatedTapAppFilterMode) {
+            AppFilterMode.ALL_EXCEPT_SELECTED -> !inList
+            AppFilterMode.ONLY_SELECTED -> inList
+        }
+        if (!applies) return false
+        if (touchBlockingActive) {
+            Log.d("BetterKeyNav", "Simulated tap skipped: touch lock is on")
+            return false
+        }
+        val dispatched = screen.tap(target.bounds, long)
+        Log.d("BetterKeyNav", "Simulated ${if (long) "long press" else "tap"} dispatched: $dispatched")
+        return dispatched
     }
 
     /**

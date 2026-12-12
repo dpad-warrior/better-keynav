@@ -22,6 +22,8 @@ data class SettingsState(
     val hintTapAction: HintAction = HintAction.FOCUS,
     val hintHoldAction: HintHoldAction = HintHoldAction.LONG_PRESS,
     val overlayStyle: OverlayStyle = OverlayStyle(),
+    val simulatedTapAppFilterMode: AppFilterMode = AppFilterMode.ONLY_SELECTED,
+    val simulatedTapAppList: Set<String> = emptySet(),
     val touchLockKeyCode: Int? = null,
     val touchLockAppFilterMode: AppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED,
     val touchLockAppList: Set<String> = emptySet(),
@@ -57,10 +59,12 @@ data class SettingsState(
     fun appFilterMode(feature: AppFilterFeature): AppFilterMode = when (feature) {
         AppFilterFeature.FOCUS_HIGHLIGHT -> focusHighlightAppFilterMode
         AppFilterFeature.TOUCH_LOCK -> touchLockAppFilterMode
+        AppFilterFeature.SIMULATED_TAP -> simulatedTapAppFilterMode
     }
 
     fun appFilterApps(feature: AppFilterFeature): Set<String> = when (feature) {
         AppFilterFeature.FOCUS_HIGHLIGHT -> focusHighlightAppList
         AppFilterFeature.TOUCH_LOCK -> touchLockAppList
+        AppFilterFeature.SIMULATED_TAP -> simulatedTapAppList
     }
 }

@@ -1,6 +1,8 @@
 package com.dpadwarrior.betterkeynav.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -134,6 +136,22 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
         ?.let(::AccessibilityScreenNode)
 
     override fun performGlobalAction(action: Int) = service.performGlobalAction(action)
+
+    override fun tap(bounds: HintBounds, long: Boolean): Boolean {
+        val path = Path().apply { moveTo(bounds.centerX.toFloat(), bounds.centerY.toFloat()) }
+        // A long press is held past the app's long-press timeout, with some margin so a busy app
+        // still sees it as long; a tap is short enough never to count as one.
+        val duration = if (long) ViewConfiguration.getLongPressTimeout() + LONG_PRESS_MARGIN_MS else TAP_MS
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
+            .build()
+        return service.dispatchGesture(gesture, null, null)
+    }
+
+    private companion object {
+        const val TAP_MS = 50L
+        const val LONG_PRESS_MARGIN_MS = 300L
+    }
 }
 
 object AndroidKeyboard : Keyboard {

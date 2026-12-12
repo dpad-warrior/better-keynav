@@ -145,6 +145,15 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
         globalActions += action
         return true
     }
+
+    /** Real touches dispatched: where, and whether long. */
+    val taps = mutableListOf<Pair<HintBounds, Boolean>>()
+    var tapsDispatch = true
+
+    override fun tap(bounds: HintBounds, long: Boolean): Boolean {
+        if (tapsDispatch) taps += bounds to long
+        return tapsDispatch
+    }
 }
 
 /** A keyboard whose letter and number keys type what they say. */

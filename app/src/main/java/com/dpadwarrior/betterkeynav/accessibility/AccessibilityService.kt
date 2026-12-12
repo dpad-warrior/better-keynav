@@ -190,6 +190,8 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
         serviceScope.launch { prefs.hintTapAction.collect { settings.hintTapAction = it } }
         serviceScope.launch { prefs.hintHoldAction.collect { settings.hintHoldAction = it } }
         serviceScope.launch { prefs.overlayStyle.collect { overlayStyle.set(it) } }
+        serviceScope.launch { prefs.simulatedTapAppFilterMode.collect { settings.simulatedTapAppFilterMode = it } }
+        serviceScope.launch { prefs.simulatedTapAppList.collect { settings.simulatedTapAppList = it } }
         serviceScope.launch { prefs.touchLockAppFilterMode.collect {
             settings.touchLockAppFilterMode = it
             pipeline.onTouchLockFilterChanged()

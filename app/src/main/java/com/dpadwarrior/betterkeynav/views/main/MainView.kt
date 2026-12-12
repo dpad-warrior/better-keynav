@@ -34,7 +34,8 @@ import com.dpadwarrior.betterkeynav.views.main.settings.SettingsViewModel
 private enum class Screen(val feature: AppFilterFeature? = null) {
     MAIN,
     FOCUS_HIGHLIGHT_APP_FILTER(AppFilterFeature.FOCUS_HIGHLIGHT),
-    TOUCH_LOCK_APP_FILTER(AppFilterFeature.TOUCH_LOCK)
+    TOUCH_LOCK_APP_FILTER(AppFilterFeature.TOUCH_LOCK),
+    SIMULATED_TAP_APP_FILTER(AppFilterFeature.SIMULATED_TAP)
 }
 
 private val AppFilterFeature.screen: Screen
@@ -44,6 +45,9 @@ private val AppFilterFeature.modeDescription: String
     get() = when (this) {
         AppFilterFeature.FOCUS_HIGHLIGHT -> "Which apps get the focus highlight"
         AppFilterFeature.TOUCH_LOCK -> "Which apps touch lock applies to. Touch still works in the others"
+        AppFilterFeature.SIMULATED_TAP ->
+            "Apps where Quick Jump touches the screen to click. The app then leaves D-pad mode " +
+                "until the next arrow key"
     }
 
 class MainView : ComponentActivity() {
