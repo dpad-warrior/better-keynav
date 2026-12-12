@@ -11,6 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
+import com.dpadwarrior.betterkeynav.accessibility.HintAction
+import com.dpadwarrior.betterkeynav.accessibility.HintHoldAction
+import com.dpadwarrior.betterkeynav.accessibility.OverlayColor
+import com.dpadwarrior.betterkeynav.accessibility.OverlayStyle
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
 import com.dpadwarrior.betterkeynav.shizuku.ShizukuState
 import com.dpadwarrior.betterkeynav.views.BetterKeyNavTheme
@@ -51,11 +55,7 @@ fun SettingsList(
                     onClick = { onAction(SettingsAction.SetHintStyle(state.quickJumpHintStyle.other)) },
                     dimmed = dimmed
                 ) {
-                    Text(
-                        text = state.quickJumpHintStyle.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    ValueText(state.quickJumpHintStyle.label)
                 }
             }
             row {
@@ -64,10 +64,63 @@ fun SettingsList(
                     state = state,
                     stops = stops,
                     title = "Click modifier",
-                    description = "Hold while typing a label to click it. Shift works best",
+                    description = "Hold while typing a label to " +
+                        "${if (state.hintTapAction == HintAction.CLICK) "focus" else "click"} it instead. " +
+                        "Shift works best",
                     onEdit = onEdit,
                     dimmed = dimmed
                 )
+            }
+            row {
+                SettingRow(
+                    stop = FocusStop.HINT_TAP_ACTION,
+                    stops = stops,
+                    title = "Tap a label",
+                    description = "What a quick press on a label does",
+                    onClick = { onAction(SettingsAction.SetHintTapAction(state.hintTapAction.opposite)) },
+                    dimmed = dimmed
+                ) {
+                    ValueText(if (state.hintTapAction == HintAction.CLICK) "Click" else "Focus")
+                }
+            }
+            row {
+                SettingRow(
+                    stop = FocusStop.HINT_HOLD_ACTION,
+                    stops = stops,
+                    title = "Hold a label",
+                    description = state.hintHoldAction.description(state.hintTapAction),
+                    onClick = { onAction(SettingsAction.SetHintHoldAction(state.hintHoldAction.next)) },
+                    dimmed = dimmed
+                ) {
+                    ValueText(state.hintHoldAction.label)
+                }
+            }
+        }
+
+        SettingsSection(title = "Labels and banners") {
+            row {
+                SettingRow(
+                    stop = FocusStop.OVERLAY_COLOR,
+                    stops = stops,
+                    title = "Color",
+                    description = "Quick Jump labels and the banners at the top",
+                    onClick = { onAction(SettingsAction.SetOverlayColor(state.overlayStyle.color.next)) },
+                    dimmed = dimmed
+                ) {
+                    ValueText(state.overlayStyle.color.label)
+                }
+            }
+            row {
+                SettingRow(
+                    stop = FocusStop.OVERLAY_OPACITY,
+                    stops = stops,
+                    title = "Opacity",
+                    description = "Lower lets the app show through. Text stays solid",
+                    onClick = { onAction(SettingsAction.SetOverlayOpacity(nextOpacity(state.overlayStyle.opacityPercent))) },
+                    dimmed = dimmed
+                ) {
+                    ValueText("${state.overlayStyle.opacityPercent}%")
+                }
             }
         }
 
@@ -195,6 +248,46 @@ fun SettingsList(
         )
     }
 }
+
+/** A row's current value, shown on its right; pressing the row moves to the next value. */
+@Composable
+private fun ValueText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary
+    )
+}
+
+private val HintHoldAction.label: String
+    get() = when (this) {
+        HintHoldAction.OFF -> "Off"
+        HintHoldAction.LONG_PRESS -> "Long-press"
+        HintHoldAction.OPPOSITE -> "Opposite"
+    }
+
+private fun HintHoldAction.description(tapAction: HintAction): String = when (this) {
+    HintHoldAction.OFF -> "Same as a tap, which then acts as soon as the key goes down"
+    HintHoldAction.LONG_PRESS -> "Long-presses the item, like holding a finger on it"
+    HintHoldAction.OPPOSITE ->
+        "${if (tapAction == HintAction.CLICK) "Focuses" else "Clicks"} the item, the opposite of a tap"
+}
+
+private val HintHoldAction.next: HintHoldAction
+    get() = HintHoldAction.entries[(ordinal + 1) % HintHoldAction.entries.size]
+
+private val OverlayColor.label: String
+    get() = when (this) {
+        OverlayColor.THEME -> "Theme"
+        else -> name.lowercase().replaceFirstChar { it.uppercase() }
+    }
+
+private val OverlayColor.next: OverlayColor
+    get() = OverlayColor.entries[(ordinal + 1) % OverlayColor.entries.size]
+
+/** The next opacity step down, wrapping back to 100%; an off-step value goes to the nearest below. */
+private fun nextOpacity(current: Int): Int =
+    OverlayStyle.OPACITY_STEPS.firstOrNull { it < current } ?: OverlayStyle.OPACITY_STEPS.first()
 
 private val QuickJumpHintStyle.label: String
     get() = when (this) {

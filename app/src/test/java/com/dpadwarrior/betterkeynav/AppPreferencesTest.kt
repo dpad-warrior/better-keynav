@@ -2,6 +2,10 @@ package com.dpadwarrior.betterkeynav
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
+import com.dpadwarrior.betterkeynav.accessibility.HintAction
+import com.dpadwarrior.betterkeynav.accessibility.HintHoldAction
+import com.dpadwarrior.betterkeynav.accessibility.OverlayColor
+import com.dpadwarrior.betterkeynav.accessibility.OverlayStyle
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -51,5 +55,21 @@ class AppPreferencesTest {
 
         preferences.setQuickJumpKeyCode(null)
         assertNull(preferences.quickJumpKeyCode.first())
+    }
+
+    @Test
+    fun `hint actions and overlay look default to today's behaviour and are saved`() = runBlocking {
+        assertEquals(HintAction.FOCUS, preferences.hintTapAction.first())
+        assertEquals(HintHoldAction.LONG_PRESS, preferences.hintHoldAction.first())
+        assertEquals(OverlayStyle(OverlayColor.THEME, 100), preferences.overlayStyle.first())
+
+        preferences.setHintTapAction(HintAction.CLICK)
+        preferences.setHintHoldAction(HintHoldAction.OPPOSITE)
+        preferences.setOverlayColor(OverlayColor.RED)
+        preferences.setOverlayOpacity(5)
+
+        assertEquals(HintAction.CLICK, preferences.hintTapAction.first())
+        assertEquals(HintHoldAction.OPPOSITE, preferences.hintHoldAction.first())
+        assertEquals(OverlayStyle(OverlayColor.RED, OverlayStyle.MIN_OPACITY), preferences.overlayStyle.first())
     }
 }

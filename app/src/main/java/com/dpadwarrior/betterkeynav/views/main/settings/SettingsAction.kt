@@ -1,6 +1,9 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
+import com.dpadwarrior.betterkeynav.accessibility.HintAction
+import com.dpadwarrior.betterkeynav.accessibility.HintHoldAction
+import com.dpadwarrior.betterkeynav.accessibility.OverlayColor
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
 
 /**
@@ -14,6 +17,10 @@ sealed class SettingsAction {
     data class SetScrollTallFocus(val enabled: Boolean) : SettingsAction()
     data class SetDpadMode(val enabled: Boolean) : SettingsAction()
     data class SetHintStyle(val style: QuickJumpHintStyle) : SettingsAction()
+    data class SetHintTapAction(val action: HintAction) : SettingsAction()
+    data class SetHintHoldAction(val action: HintHoldAction) : SettingsAction()
+    data class SetOverlayColor(val color: OverlayColor) : SettingsAction()
+    data class SetOverlayOpacity(val percent: Int) : SettingsAction()
 
     /** Binds [keyCode] to [target], or unbinds it when null. */
     data class SetKey(val target: KeyBindingTarget, val keyCode: Int?) : SettingsAction()

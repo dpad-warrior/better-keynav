@@ -1,6 +1,9 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
+import com.dpadwarrior.betterkeynav.accessibility.HintAction
+import com.dpadwarrior.betterkeynav.accessibility.HintHoldAction
+import com.dpadwarrior.betterkeynav.accessibility.OverlayStyle
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
 import com.dpadwarrior.betterkeynav.shizuku.ShizukuState
 
@@ -16,6 +19,9 @@ data class SettingsState(
     val quickJump: Int? = null,
     val quickJumpHintStyle: QuickJumpHintStyle = QuickJumpHintStyle.NUMBERS,
     val clickModifierKeyCode: Int? = null,
+    val hintTapAction: HintAction = HintAction.FOCUS,
+    val hintHoldAction: HintHoldAction = HintHoldAction.LONG_PRESS,
+    val overlayStyle: OverlayStyle = OverlayStyle(),
     val touchLockKeyCode: Int? = null,
     val touchLockAppFilterMode: AppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED,
     val touchLockAppList: Set<String> = emptySet(),

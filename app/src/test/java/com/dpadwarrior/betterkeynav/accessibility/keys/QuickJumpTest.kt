@@ -32,6 +32,32 @@ class QuickJumpTest {
     }
 
     @Test
+    fun `a screen with nothing to label says so instead of silently eating the key`() {
+        val empty = Harness(window()).apply { settings.quickJumpKeyCode = KeyEvent.KEYCODE_M }
+
+        assertEquals(CONSUMED, empty.press(KeyEvent.KEYCODE_M))
+
+        assertFalse(empty.overlay.shown)
+        assertEquals(listOf("Nothing to jump to on this screen"), empty.toast.messages)
+        // Not left in a session: the next key reaches the app.
+        assertEquals(PASSED, empty.press(KeyEvent.KEYCODE_2))
+    }
+
+    @Test
+    fun `the Input Mode banner waits while Quick Jump is open`() {
+        open()
+        // The app opens its keyboard by itself while Quick Jump is up.
+        h.screen.imeVisible = true
+        h.pipeline.onWindowsChanged()
+        assertFalse("banners would overlap", h.banner.shown)
+
+        h.press(KeyEvent.KEYCODE_BACK)
+
+        assertFalse(h.overlay.shown)
+        assertTrue(h.banner.shown)
+    }
+
+    @Test
     fun `left and right page through the hints, with real or remapped keys`() {
         h.bindDpad()
         open()

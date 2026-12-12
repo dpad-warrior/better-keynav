@@ -41,6 +41,7 @@ class AccessibilityScreenNode(val node: AccessibilityNodeInfo) : ScreenNode {
     override val isEditable get() = node.isEditable
     override val isFocusable get() = node.isFocusable
     override val isClickable get() = node.isClickable
+    override val isLongClickable get() = node.isLongClickable
     override val isVisibleToUser get() = node.isVisibleToUser
     override val text get() = node.text
     override val textSelectionStart get() = node.textSelectionStart
@@ -57,6 +58,7 @@ class AccessibilityScreenNode(val node: AccessibilityNodeInfo) : ScreenNode {
 
     override fun focus() = node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
     override fun click() = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    override fun longClick() = node.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
     override fun scroll(action: ScrollAction) = node.performAction(action.accessibilityActionId())
     override fun toScrollNode() = node.toScrollNode()
 
@@ -157,8 +159,11 @@ class MainLooperLongPressTimer : LongPressTimer {
     override fun cancel(task: Runnable) = handler.removeCallbacks(task)
 }
 
-class ServiceHintOverlay(service: AccessibilityService) : HintOverlay {
-    private val overlay by lazy { QuickJumpOverlay(service) }
+class ServiceHintOverlay(
+    service: AccessibilityService,
+    style: () -> OverlayStyle,
+) : HintOverlay {
+    private val overlay by lazy { QuickJumpOverlay(service, style) }
 
     override fun show(labels: List<Pair<String, HintBounds>>, status: QuickJumpOverlay.Status) =
         overlay.show(labels.map { (label, bounds) -> label to bounds.toRect() }, status)
@@ -167,8 +172,11 @@ class ServiceHintOverlay(service: AccessibilityService) : HintOverlay {
     override fun hide() = overlay.hide()
 }
 
-class ServiceInputModeBanner(service: AccessibilityService) : InputModeBanner {
-    private val overlay by lazy { InputModeOverlay(service) }
+class ServiceInputModeBanner(
+    service: AccessibilityService,
+    style: () -> OverlayStyle,
+) : InputModeBanner {
+    private val overlay by lazy { InputModeOverlay(service, style) }
 
     override fun show() = overlay.show()
     override fun hide() = overlay.hide()

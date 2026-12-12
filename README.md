@@ -32,6 +32,10 @@ BetterKeyNav runs as an Accessibility Service to enable the following navigation
     asks you on first launch, and you can change it later in settings. Letters works best on a full QWERTY
     keyboard.
   - Use DPad left and right keys to flip through the pages of labels.
+  - **Tap or hold a label**: choose whether a tap focuses or clicks (the modifier key does the
+    other), and whether holding the key long-presses the item or does the opposite of a tap.
+  - **Color and opacity**: pick the color of the labels and banners, and make them see-through
+    so they cover less of the app.
 - ✢ **D-pad remapping** *(needs Shizuku, see below)*: turn QWERTY keys into D-pad Up/Down/Left/Right/Select, for QWERTY phones like Titan series that don't have a real D-pad.
 - 🚫 **Touch lock**: long-press a key to block/unblock the touchscreen, turning your device closer to a traditional dumbphone.
 - ⌨️ **Input mode**: While you're typing in a text field, BetterKeyNav gets out of the way so keys type normally. Press Select/Enter on a field to start typing in it, and press Back (or move off the field) to go back to navigating.
