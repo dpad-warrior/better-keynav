@@ -5,7 +5,6 @@ import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 
 class QuickJumpTest {
@@ -158,7 +157,6 @@ class QuickJumpTest {
         assertEquals(listOf("A", "B", "C", "D", "E", "F", "G", "H", "M", "N"), h.overlay.labels.take(10).map { it.first })
     }
 
-    @Ignore("Bug: with nothing to label, the toggle key's UP still reaches the app")
     @Test
     fun `with no targets the app sees nothing of the toggle key`() {
         h.screen.root = window()
