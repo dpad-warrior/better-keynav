@@ -2,34 +2,38 @@ package com.dpadwarrior.betterkeynav.accessibility
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.RectF
 import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 
 /**
- * A single centered floating pill announcing that Input Mode is active, modeled on the
- * "Page X of Y" indicator [QuickJumpOverlay] draws for hint mode. Shown while the user is
- * actually editing a focused text field, when the app's key interception (button mappings)
- * is suspended so keystrokes type normally.
+ * A floating banner announcing that Input Mode is active, drawn like the status badge
+ * [QuickJumpOverlay] shows for hint mode. Shown while the user is actually editing a focused text
+ * field, when the app's key interception (button mappings) is suspended so keystrokes type
+ * normally.
+ *
+ * It stays up for the whole session, often over the very field being typed into, so it only
+ * spells out the details for a few seconds and then shrinks to a small "Input mode" pill.
  */
-class InputModeOverlay(context: Context) {
+class InputModeOverlay(context: Context, style: () -> OverlayStyle) {
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private val overlayView = InputModeOverlayView(context)
+    private val overlayView = InputModeOverlayView(context, style)
     private var isAttached = false
 
+    private val collapseRunnable = Runnable { overlayView.expanded = false }
+
     fun show() {
+        overlayView.removeCallbacks(collapseRunnable)
+        overlayView.expanded = true
         try {
             if (!isAttached) {
                 windowManager.addView(overlayView, buildLayoutParams())
                 isAttached = true
             }
-            overlayView.invalidate()
+            overlayView.postDelayed(collapseRunnable, EXPANDED_MS)
         } catch (e: WindowManager.BadTokenException) {
             Log.w("BetterKeyNav", "Failed to show input mode overlay", e)
             isAttached = false
@@ -37,6 +41,7 @@ class InputModeOverlay(context: Context) {
     }
 
     fun hide() {
+        overlayView.removeCallbacks(collapseRunnable)
         if (!isAttached) return
         try {
             windowManager.removeView(overlayView)
@@ -58,43 +63,29 @@ class InputModeOverlay(context: Context) {
     ).apply {
         gravity = Gravity.TOP or Gravity.START
     }
+
+    private companion object {
+        const val EXPANDED_MS = 3_000L
+    }
 }
 
-private class InputModeOverlayView(context: Context) : View(context) {
+private class InputModeOverlayView(context: Context, private val style: () -> OverlayStyle) : View(context) {
 
-    private val text = "Input mode activated. Button mappings are temporarily disabled."
+    private val banner = OverlayBanner(context)
 
-    private val density = context.resources.displayMetrics.density
-    private val cornerRadius = 8f * density
-    private val paddingHorizontal = 16f * density
-    private val paddingVertical = 10f * density
-    private val marginTop = 24f * density
-
-    private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = resolveOverlayLabelColor(context)
-    }
-
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textSize = 16f * density
-        textAlign = Paint.Align.CENTER
-    }
+    var expanded = true
+        set(value) {
+            field = value
+            invalidate()
+        }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val maxTextWidth = width - marginTop * 2 - paddingHorizontal * 2
-        val textWidth = textPaint.measureText(text).coerceAtMost(maxTextWidth.coerceAtLeast(1f))
-        val badgeWidth = textWidth + paddingHorizontal * 2
-        val badgeHeight = textPaint.textSize + paddingVertical * 2
-        val left = (width - badgeWidth) / 2f
-        val rect = RectF(left, marginTop, left + badgeWidth, marginTop + badgeHeight)
-        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, badgePaint)
-        canvas.drawText(
-            text,
-            width / 2f,
-            marginTop + paddingVertical + textPaint.textSize * 0.85f,
-            textPaint
-        )
+        val fill = style().fillColor(context)
+        if (expanded) {
+            banner.draw(canvas, width, listOf("Input mode", "Keys type normally  ·  Back to exit"), fill)
+        } else {
+            banner.draw(canvas, width, listOf("Input mode"), fill, compact = true)
+        }
     }
 }

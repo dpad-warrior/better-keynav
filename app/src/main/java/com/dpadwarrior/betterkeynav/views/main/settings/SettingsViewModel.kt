@@ -45,6 +45,16 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         state.copy(quickJumpHintStyle = quickJumpHintStyle)
     }.combine(prefs.clickModifierKeyCode) { state, clickModifierKeyCode ->
         state.copy(clickModifierKeyCode = clickModifierKeyCode)
+    }.combine(prefs.hintTapAction) { state, action ->
+        state.copy(hintTapAction = action)
+    }.combine(prefs.hintHoldAction) { state, action ->
+        state.copy(hintHoldAction = action)
+    }.combine(prefs.overlayStyle) { state, style ->
+        state.copy(overlayStyle = style)
+    }.combine(prefs.simulatedTapAppFilterMode) { state, mode ->
+        state.copy(simulatedTapAppFilterMode = mode)
+    }.combine(prefs.simulatedTapAppList) { state, packages ->
+        state.copy(simulatedTapAppList = packages)
     }.combine(prefs.touchLockKeyCode) { state, touchLockKeyCode ->
         state.copy(touchLockKeyCode = touchLockKeyCode)
     }.combine(prefs.touchLockAppFilterMode) { state, mode ->
@@ -96,17 +106,23 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             is SettingsAction.SetScrollTallFocus -> launch { prefs.setScrollTallFocusEnabled(action.enabled) }
             is SettingsAction.SetDpadMode -> launch { prefs.setDpadModeEnabled(action.enabled) }
             is SettingsAction.SetHintStyle -> setQuickJumpHintStyle(action.style)
+            is SettingsAction.SetHintTapAction -> launch { prefs.setHintTapAction(action.action) }
+            is SettingsAction.SetHintHoldAction -> launch { prefs.setHintHoldAction(action.action) }
+            is SettingsAction.SetOverlayColor -> launch { prefs.setOverlayColor(action.color) }
+            is SettingsAction.SetOverlayOpacity -> launch { prefs.setOverlayOpacity(action.percent) }
             is SettingsAction.SetKey -> launch { bindKey(action.target, action.keyCode) }
             is SettingsAction.SetAppFilterMode -> launch {
                 when (action.feature) {
                     AppFilterFeature.FOCUS_HIGHLIGHT -> prefs.setFocusHighlightAppFilterMode(action.mode)
                     AppFilterFeature.TOUCH_LOCK -> prefs.setTouchLockAppFilterMode(action.mode)
+                    AppFilterFeature.SIMULATED_TAP -> prefs.setSimulatedTapAppFilterMode(action.mode)
                 }
             }
             is SettingsAction.SetAppFilterApps -> launch {
                 when (action.feature) {
                     AppFilterFeature.FOCUS_HIGHLIGHT -> prefs.setFocusHighlightAppList(action.packages)
                     AppFilterFeature.TOUCH_LOCK -> prefs.setTouchLockAppList(action.packages)
+                    AppFilterFeature.SIMULATED_TAP -> prefs.setSimulatedTapAppList(action.packages)
                 }
             }
             SettingsAction.RequestShizukuPermission -> shizukuKeyInjector.requestPermission()

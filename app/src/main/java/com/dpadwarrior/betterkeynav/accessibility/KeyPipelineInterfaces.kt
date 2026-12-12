@@ -31,6 +31,7 @@ interface ScreenNode {
     val isEditable: Boolean
     val isFocusable: Boolean
     val isClickable: Boolean
+    val isLongClickable: Boolean
     val isVisibleToUser: Boolean
     val text: CharSequence?
     val textSelectionStart: Int
@@ -42,6 +43,7 @@ interface ScreenNode {
     fun findInputFocus(): ScreenNode?
     fun focus(): Boolean
     fun click(): Boolean
+    fun longClick(): Boolean
     fun scroll(action: ScrollAction): Boolean
     fun toScrollNode(): ScrollNode
     fun recycle()
@@ -60,6 +62,12 @@ interface KeyScreen {
     fun elementOverride(elementType: AppAccessibilityConfig.ElementType, root: ScreenNode): ScreenNode?
 
     fun performGlobalAction(action: Int): Boolean
+
+    /**
+     * Touches the screen at the center of [bounds], like a finger: a short tap, or a long press
+     * with [long]. Returns false if the gesture couldn't be dispatched.
+     */
+    fun tap(bounds: HintBounds, long: Boolean): Boolean
 }
 
 /** Facts about the hardware keyboard. */
@@ -79,7 +87,10 @@ interface KeyInjector {
     fun sendKeyEvent(keyCode: Int): Boolean
 }
 
-/** Runs the Touch Lock long-press task after the system's long-press timeout. */
+/**
+ * Runs a long-press task (Touch Lock, a held Quick Jump hint) after the system's long-press
+ * timeout. Each task is scheduled and cancelled on its own.
+ */
 interface LongPressTimer {
     fun schedule(task: Runnable)
     fun cancel(task: Runnable)
@@ -123,6 +134,16 @@ interface KeySettings {
     val quickJumpKeyCode: Int?
     val quickJumpHintStyle: QuickJumpHintStyle
     val clickModifierKeyCode: Int?
+
+    /** What a tap on a hint key does (the click modifier swaps focus and click). */
+    val hintTapAction: HintAction
+
+    /** What holding a hint key does. */
+    val hintHoldAction: HintHoldAction
+
+    /** Apps where a hint's click or long-press is a real touch on the screen instead. */
+    val simulatedTapAppFilterMode: AppFilterMode
+    val simulatedTapAppList: Set<String>
     val touchLockKeyCode: Int?
     val touchLockAppFilterMode: AppFilterMode
     val touchLockAppList: Set<String>
@@ -147,6 +168,10 @@ class MutableKeySettings(private val capturingKey: () -> Boolean = { false }) : 
     @Volatile override var quickJumpKeyCode: Int? = null
     @Volatile override var quickJumpHintStyle = QuickJumpHintStyle.NUMBERS
     @Volatile override var clickModifierKeyCode: Int? = null
+    @Volatile override var hintTapAction = HintAction.FOCUS
+    @Volatile override var hintHoldAction = HintHoldAction.LONG_PRESS
+    @Volatile override var simulatedTapAppFilterMode = AppFilterMode.ONLY_SELECTED
+    @Volatile override var simulatedTapAppList: Set<String> = emptySet()
     @Volatile override var touchLockKeyCode: Int? = null
     @Volatile override var touchLockAppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED
     @Volatile override var touchLockAppList: Set<String> = emptySet()
