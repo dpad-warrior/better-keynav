@@ -100,6 +100,17 @@ fun SettingsList(
                     ValueText(state.hintHoldAction.label, HintHoldAction.entries.map { it.label })
                 }
             }
+            row {
+                LinkRow(
+                    stop = FocusStop.SIMULATED_TAP_APPS,
+                    stops = stops,
+                    title = "Real touch apps",
+                    summary = "Click and long-press with a real touch, for apps that ignore " +
+                        "them. ${appFilterSummary(state.simulatedTapAppFilterMode, state.simulatedTapAppList.size)}",
+                    onClick = { onAction(SettingsAction.OpenAppFilter(AppFilterFeature.SIMULATED_TAP)) },
+                    dimmed = dimmed
+                )
+            }
         }
 
         SettingsSection(title = "Labels and banners") {
@@ -255,8 +266,8 @@ fun SettingsList(
 }
 
 /**
- * A row's current value, shown on its right; pressing the row moves to the next value. Takes the
- * room of the widest of [allValues], so the row doesn't change size as the value cycles.
+ * A row's current value, shown on its right; pressing the row moves to the next value. Sized to
+ * the widest of [allValues], so cycling through them never resizes the row or rewraps its text.
  */
 @Composable
 private fun ValueText(text: String, allValues: List<String>) {

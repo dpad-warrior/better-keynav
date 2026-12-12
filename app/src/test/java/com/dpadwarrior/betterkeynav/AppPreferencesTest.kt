@@ -72,4 +72,14 @@ class AppPreferencesTest {
         assertEquals(HintHoldAction.OPPOSITE, preferences.hintHoldAction.first())
         assertEquals(OverlayStyle(OverlayColor.RED, OverlayStyle.MIN_OPACITY), preferences.overlayStyle.first())
     }
+
+    @Test
+    fun `real touch is off until apps are picked`() = runBlocking {
+        assertEquals(AppFilterMode.ONLY_SELECTED, preferences.simulatedTapAppFilterMode.first())
+        assertEquals(emptySet<String>(), preferences.simulatedTapAppList.first())
+
+        preferences.setSimulatedTapAppList(setOf("org.telegram.messenger"))
+
+        assertEquals(setOf("org.telegram.messenger"), preferences.simulatedTapAppList.first())
+    }
 }

@@ -41,6 +41,8 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
     private val HINT_HOLD_ACTION = stringPreferencesKey("hint_hold_action")
     private val OVERLAY_COLOR = stringPreferencesKey("overlay_color")
     private val OVERLAY_OPACITY = intPreferencesKey("overlay_opacity")
+    private val SIMULATED_TAP_APP_FILTER_MODE = stringPreferencesKey("simulated_tap_app_filter_mode")
+    private val SIMULATED_TAP_APP_LIST = stringSetPreferencesKey("simulated_tap_app_list")
     private val TOUCH_LOCK_KEY_CODE = intPreferencesKey("touch_lock_key_code")
     private val TOUCH_LOCK_APP_FILTER_MODE = stringPreferencesKey("touch_lock_app_filter_mode")
     private val TOUCH_LOCK_APP_LIST = stringSetPreferencesKey("touch_lock_app_list")
@@ -125,6 +127,17 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
                 opacityPercent = (prefs[OVERLAY_OPACITY] ?: 100).coerceIn(OverlayStyle.MIN_OPACITY, 100),
             )
         }
+
+    // Off until the user picks apps: unlike the other filters, the default is "only selected".
+    val simulatedTapAppFilterMode: Flow<AppFilterMode> =
+        dataStore.data.map { prefs ->
+            prefs[SIMULATED_TAP_APP_FILTER_MODE]?.let { stored ->
+                AppFilterMode.entries.firstOrNull { it.name == stored }
+            } ?: AppFilterMode.ONLY_SELECTED
+        }
+
+    val simulatedTapAppList: Flow<Set<String>> =
+        dataStore.data.map { prefs -> prefs[SIMULATED_TAP_APP_LIST] ?: emptySet() }
 
     val touchLockKeyCode: Flow<Int?> =
         dataStore.data.map { prefs -> prefs[TOUCH_LOCK_KEY_CODE]?.takeIf { it != NO_BINDING } }
@@ -219,6 +232,14 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setOverlayOpacity(percent: Int) {
         dataStore.edit { prefs -> prefs[OVERLAY_OPACITY] = percent.coerceIn(OverlayStyle.MIN_OPACITY, 100) }
+    }
+
+    suspend fun setSimulatedTapAppFilterMode(mode: AppFilterMode) {
+        dataStore.edit { prefs -> prefs[SIMULATED_TAP_APP_FILTER_MODE] = mode.name }
+    }
+
+    suspend fun setSimulatedTapAppList(packages: Set<String>) {
+        dataStore.edit { prefs -> prefs[SIMULATED_TAP_APP_LIST] = packages }
     }
 
     suspend fun setTouchLockKeyCode(keyCode: Int?) {

@@ -51,6 +51,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         state.copy(hintHoldAction = action)
     }.combine(prefs.overlayStyle) { state, style ->
         state.copy(overlayStyle = style)
+    }.combine(prefs.simulatedTapAppFilterMode) { state, mode ->
+        state.copy(simulatedTapAppFilterMode = mode)
+    }.combine(prefs.simulatedTapAppList) { state, packages ->
+        state.copy(simulatedTapAppList = packages)
     }.combine(prefs.touchLockKeyCode) { state, touchLockKeyCode ->
         state.copy(touchLockKeyCode = touchLockKeyCode)
     }.combine(prefs.touchLockAppFilterMode) { state, mode ->
@@ -111,12 +115,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 when (action.feature) {
                     AppFilterFeature.FOCUS_HIGHLIGHT -> prefs.setFocusHighlightAppFilterMode(action.mode)
                     AppFilterFeature.TOUCH_LOCK -> prefs.setTouchLockAppFilterMode(action.mode)
+                    AppFilterFeature.SIMULATED_TAP -> prefs.setSimulatedTapAppFilterMode(action.mode)
                 }
             }
             is SettingsAction.SetAppFilterApps -> launch {
                 when (action.feature) {
                     AppFilterFeature.FOCUS_HIGHLIGHT -> prefs.setFocusHighlightAppList(action.packages)
                     AppFilterFeature.TOUCH_LOCK -> prefs.setTouchLockAppList(action.packages)
+                    AppFilterFeature.SIMULATED_TAP -> prefs.setSimulatedTapAppList(action.packages)
                 }
             }
             SettingsAction.RequestShizukuPermission -> shizukuKeyInjector.requestPermission()
