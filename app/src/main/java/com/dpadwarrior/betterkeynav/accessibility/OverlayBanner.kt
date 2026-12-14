@@ -45,9 +45,17 @@ internal class OverlayBanner(context: Context) {
     /**
      * Draws [lines] (title first) on a [fillColor] badge, centered at the top of a
      * [viewWidth]-wide view. With [compact], every line uses the small detail size, for a banner
-     * that should cover as little as possible.
+     * that should cover as little as possible. With [centerY], the banner is centered on that
+     * height instead of sitting at the top.
      */
-    fun draw(canvas: Canvas, viewWidth: Int, lines: List<String>, fillColor: Int, compact: Boolean = false) {
+    fun draw(
+        canvas: Canvas,
+        viewWidth: Int,
+        lines: List<String>,
+        fillColor: Int,
+        compact: Boolean = false,
+        centerY: Float? = null,
+    ) {
         if (lines.isEmpty() || viewWidth <= 0) return
         val maxTextWidth = (viewWidth - marginHorizontal * 2 - paddingHorizontal * 2)
             .toInt().coerceAtLeast(1)
@@ -66,11 +74,13 @@ internal class OverlayBanner(context: Context) {
         val textHeight = layouts.sumOf { it.height }.toFloat() + lineSpacing * (layouts.size - 1)
         val badgeWidth = textWidth + paddingHorizontal * 2
         val left = (viewWidth - badgeWidth) / 2f
-        val rect = RectF(left, marginTop, left + badgeWidth, marginTop + textHeight + paddingVertical * 2)
+        val badgeHeight = textHeight + paddingVertical * 2
+        val badgeTop = centerY?.let { it - badgeHeight / 2f } ?: marginTop
+        val rect = RectF(left, badgeTop, left + badgeWidth, badgeTop + badgeHeight)
         badgePaint.color = fillColor
         canvas.drawRoundRect(rect, cornerRadius, cornerRadius, badgePaint)
 
-        var top = marginTop + paddingVertical
+        var top = badgeTop + paddingVertical
         for (layout in layouts) {
             canvas.save()
             canvas.translate((viewWidth - layout.width) / 2f, top)

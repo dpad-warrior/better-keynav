@@ -1,7 +1,10 @@
 package com.dpadwarrior.betterkeynav.accessibility.keys
 
 import android.view.KeyEvent
+import com.dpadwarrior.betterkeynav.accessibility.GestureOverlay
 import com.dpadwarrior.betterkeynav.accessibility.HintOverlay
+import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePlan
+import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePoint
 import com.dpadwarrior.betterkeynav.accessibility.InputModeBanner
 import com.dpadwarrior.betterkeynav.accessibility.KeyInput
 import com.dpadwarrior.betterkeynav.accessibility.KeyPipeline
@@ -154,6 +157,17 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
         if (tapsDispatch) taps += bounds to long
         return tapsDispatch
     }
+
+    /** The gesture grid's area: a 480 x 640 screen, so cells are 160 x 160. */
+    var gestureArea = HintBounds(0, 0, 480, 640)
+    val gestures = mutableListOf<GesturePlan>()
+
+    override fun gestureArea(activeRoot: ScreenNode) = gestureArea
+
+    override fun performGesture(plan: GesturePlan): Boolean {
+        gestures += plan
+        return true
+    }
 }
 
 /** A keyboard whose letter and number keys type what they say. */
@@ -249,6 +263,22 @@ class FakeHintOverlay : HintOverlay {
     }
 }
 
+class FakeGestureOverlay : GestureOverlay {
+    var shown = false
+    var path: List<GesturePoint> = emptyList()
+    var lines: List<String> = emptyList()
+
+    override fun show(area: HintBounds, path: List<GesturePoint>, lines: List<String>) {
+        shown = true
+        this.path = path
+        this.lines = lines
+    }
+
+    override fun hide() {
+        shown = false
+    }
+}
+
 class FakeBanner : InputModeBanner {
     var shown = false
     override fun show() {
@@ -319,6 +349,7 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
     val toast = FakeToast()
     val blocker = FakeTouchBlocker()
     val timer = FakeTimer()
+    val gestureOverlay = FakeGestureOverlay()
 
     private val injector by lazy {
         ShizukuKeyInjector(shizuku, onMain = { it() }, injectionExecutor = { it.run() })
@@ -326,7 +357,7 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
 
     // Lazy so a test can break Shizuku before the injector first looks at it.
     val pipeline by lazy {
-        KeyPipeline(screen, settings, FakeKeyboard, injector, overlay, banner, toast, blocker, timer)
+        KeyPipeline(screen, settings, FakeKeyboard, injector, overlay, banner, toast, blocker, timer, gestureOverlay)
     }
 
     // Like a real keyboard, every event carries the state of a held Alt key.

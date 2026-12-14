@@ -17,6 +17,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.dpadwarrior.betterkeynav.accessibility.appconfigs.AppAccessibilityConfig
 import com.dpadwarrior.betterkeynav.accessibility.appconfigs.AppConfigLoader
+import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePlan
+import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePoint
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintBounds
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintWindow
 import com.dpadwarrior.betterkeynav.accessibility.hints.toHintBounds
@@ -148,7 +150,46 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
         return service.dispatchGesture(gesture, null, null)
     }
 
+    override fun gestureArea(activeRoot: ScreenNode): HintBounds {
+        val windowId = (activeRoot as AccessibilityScreenNode).node.windowId
+        val windowList = service.windows
+        val bounds = windowList.firstOrNull { it.id == windowId }
+            ?.let { window -> Rect().also(window::getBoundsInScreen).toHintBounds() }
+        windowList.forEach { it.recycle() }
+        return bounds?.takeUnless { it.isEmpty } ?: activeRoot.boundsInScreen()
+    }
+
+    override fun performGesture(plan: GesturePlan): Boolean {
+        val builder = GestureDescription.Builder()
+        when (plan) {
+            is GesturePlan.Tap -> builder.addStroke(stroke(listOf(plan.point), 0, TAP_MS))
+            is GesturePlan.LongPress -> builder.addStroke(
+                stroke(listOf(plan.point), 0, ViewConfiguration.getLongPressTimeout() + LONG_PRESS_MARGIN_MS)
+            )
+            // Well inside the double-tap timeout (300 ms by default).
+            is GesturePlan.DoubleTap -> builder
+                .addStroke(stroke(listOf(plan.point), 0, TAP_MS))
+                .addStroke(stroke(listOf(plan.point), DOUBLE_TAP_GAP_MS, TAP_MS))
+            // A flick fast enough to fling a list; a drag slow enough not to.
+            is GesturePlan.Swipe -> builder.addStroke(
+                stroke(plan.points, 0, if (plan.slow) DRAG_MS else FLICK_MS)
+            )
+        }
+        return service.dispatchGesture(builder.build(), null, null)
+    }
+
+    private fun stroke(points: List<GesturePoint>, startMs: Long, durationMs: Long): GestureDescription.StrokeDescription {
+        val path = Path().apply {
+            moveTo(points[0].x.toFloat(), points[0].y.toFloat())
+            for (point in points.drop(1)) lineTo(point.x.toFloat(), point.y.toFloat())
+        }
+        return GestureDescription.StrokeDescription(path, startMs, durationMs)
+    }
+
     private companion object {
+        const val FLICK_MS = 250L
+        const val DRAG_MS = 1_200L
+        const val DOUBLE_TAP_GAP_MS = 120L
         const val TAP_MS = 50L
         const val LONG_PRESS_MARGIN_MS = 300L
     }
@@ -187,6 +228,18 @@ class ServiceHintOverlay(
         overlay.show(labels.map { (label, bounds) -> label to bounds.toRect() }, status)
 
     override fun updateStatus(status: QuickJumpOverlay.Status) = overlay.updateStatus(status)
+    override fun hide() = overlay.hide()
+}
+
+class ServiceGestureOverlay(
+    service: AccessibilityService,
+    style: () -> OverlayStyle,
+) : GestureOverlay {
+    private val overlay by lazy { GestureGridOverlay(service, style) }
+
+    override fun show(area: HintBounds, path: List<GesturePoint>, lines: List<String>) =
+        overlay.show(area, path, lines)
+
     override fun hide() = overlay.hide()
 }
 
