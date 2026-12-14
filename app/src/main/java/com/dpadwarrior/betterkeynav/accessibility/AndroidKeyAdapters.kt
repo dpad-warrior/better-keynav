@@ -174,6 +174,13 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
             is GesturePlan.Swipe -> builder.addStroke(
                 stroke(plan.points, 0, if (plan.slow) DRAG_MS else FLICK_MS)
             )
+            // Both fingers down together, moving at the same pace.
+            is GesturePlan.TwoFinger -> {
+                val duration = if (plan.turn != 0) TWIRL_MS else PINCH_MS
+                builder
+                    .addStroke(stroke(plan.first, 0, duration))
+                    .addStroke(stroke(plan.second, 0, duration))
+            }
         }
         return service.dispatchGesture(builder.build(), null, null)
     }
@@ -188,6 +195,8 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
 
     private companion object {
         const val FLICK_MS = 250L
+        const val PINCH_MS = 400L
+        const val TWIRL_MS = 600L
         const val DRAG_MS = 1_200L
         const val DOUBLE_TAP_GAP_MS = 120L
         const val TAP_MS = 50L
@@ -237,8 +246,8 @@ class ServiceGestureOverlay(
 ) : GestureOverlay {
     private val overlay by lazy { GestureGridOverlay(service, style) }
 
-    override fun show(area: HintBounds, path: List<GesturePoint>, lines: List<String>) =
-        overlay.show(area, path, lines)
+    override fun show(area: HintBounds, path: List<GesturePoint>, twoFinger: GesturePlan.TwoFinger?, lines: List<String>) =
+        overlay.show(area, path, twoFinger, lines)
 
     override fun hide() = overlay.hide()
 }

@@ -267,9 +267,11 @@ class FakeGestureOverlay : GestureOverlay {
     var shown = false
     var path: List<GesturePoint> = emptyList()
     var lines: List<String> = emptyList()
+    var pinch: GesturePlan.TwoFinger? = null
 
-    override fun show(area: HintBounds, path: List<GesturePoint>, lines: List<String>) {
+    override fun show(area: HintBounds, path: List<GesturePoint>, pinch: GesturePlan.TwoFinger?, lines: List<String>) {
         shown = true
+        this.pinch = pinch
         this.path = path
         this.lines = lines
     }

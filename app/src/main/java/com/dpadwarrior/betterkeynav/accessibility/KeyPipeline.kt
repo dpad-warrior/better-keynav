@@ -5,7 +5,6 @@ import android.util.Log
 import android.view.KeyEvent
 import com.dpadwarrior.betterkeynav.BuildConfig
 import com.dpadwarrior.betterkeynav.accessibility.appconfigs.AppAccessibilityConfig
-import com.dpadwarrior.betterkeynav.accessibility.gestures.GestureDirection
 import com.dpadwarrior.betterkeynav.accessibility.gestures.GestureGrid
 import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePlan
 import com.dpadwarrior.betterkeynav.accessibility.gestures.GestureRecorder
@@ -18,6 +17,7 @@ import com.dpadwarrior.betterkeynav.accessibility.scroll.ScrollNode
 import com.dpadwarrior.betterkeynav.accessibility.scroll.TallFocusScroll
 import com.dpadwarrior.betterkeynav.accessibility.scroll.TallFocusScrollDecision
 import com.dpadwarrior.betterkeynav.accessibility.scroll.VerticalDirection
+import kotlin.math.abs
 
 /**
  * Decides for each hardware key event whether to consume it, replace it or pass it on, and holds
@@ -1235,11 +1235,20 @@ class KeyPipeline(
             refreshGestureOverlay()
             return
         }
-        val direction = gestureDirectionFor(event.keyCode)
-        if (direction != null) {
-            recorder.addArrow(direction)
-            refreshGestureOverlay()
+        // Up and down zoom in and out; right and left twirl clockwise and counterclockwise.
+        val keyCode = event.keyCode
+        when {
+            keyCode == KeyEvent.KEYCODE_DPAD_UP || isRemappedDpadKey(keyCode, settings.dpadUpKeyCode) ->
+                recorder.addZoom(zoomIn = true)
+            keyCode == KeyEvent.KEYCODE_DPAD_DOWN || isRemappedDpadKey(keyCode, settings.dpadDownKeyCode) ->
+                recorder.addZoom(zoomIn = false)
+            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || isRemappedDpadKey(keyCode, settings.dpadRightKeyCode) ->
+                recorder.addTurn(clockwise = true)
+            keyCode == KeyEvent.KEYCODE_DPAD_LEFT || isRemappedDpadKey(keyCode, settings.dpadLeftKeyCode) ->
+                recorder.addTurn(clockwise = false)
+            else -> return
         }
+        refreshGestureOverlay()
     }
 
     private fun isConfirmKey(keyCode: Int): Boolean =
@@ -1264,12 +1273,10 @@ class KeyPipeline(
     }
 
     /** Arrows move the finger, with real or remapped d-pad keys. */
-    private fun gestureDirectionFor(keyCode: Int): GestureDirection? = when {
-        keyCode == KeyEvent.KEYCODE_DPAD_UP || isRemappedDpadKey(keyCode, settings.dpadUpKeyCode) -> GestureDirection.UP
-        keyCode == KeyEvent.KEYCODE_DPAD_DOWN || isRemappedDpadKey(keyCode, settings.dpadDownKeyCode) -> GestureDirection.DOWN
-        keyCode == KeyEvent.KEYCODE_DPAD_LEFT || isRemappedDpadKey(keyCode, settings.dpadLeftKeyCode) -> GestureDirection.LEFT
-        keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || isRemappedDpadKey(keyCode, settings.dpadRightKeyCode) -> GestureDirection.RIGHT
-        else -> null
+    /** "Zoom in", "Zoom out ×2"... for a count of presses one way or the other; null for none. */
+    private fun stepsName(count: Int, positive: String, negative: String): String? = when {
+        count == 0 -> null
+        else -> (if (count > 0) positive else negative) + if (abs(count) > 1) " ×${abs(count)}" else ""
     }
 
     private fun runGesture() {
@@ -1289,10 +1296,14 @@ class KeyPipeline(
         val grid = gestureGrid ?: return
         val recorder = gestureRecorder ?: return
         val keyName = settings.gestureKeyCode?.let { keyboard.keyName(it) } ?: "the gesture key"
-        val title = recorder.plan(grid)?.let { "Gesture: ${it.name.lowercase()}" } ?: "Gesture grid"
+        val plan = recorder.plan(grid)
+        val title = plan?.let { "Gesture: ${it.name.lowercase()}" } ?: "Gesture grid"
         val detail = if (gestureTriggerHeld) "release $keyName to run  ·  Back cancels"
             else "OK or $keyName to run  ·  Back cancels"
-        gestureOverlay.show(grid.area, recorder.points(grid), listOf(title, detail))
+        val twoFinger = plan as? GesturePlan.TwoFinger
+        // Two fingers draw their own paths instead of the one that led to their center.
+        val path = if (twoFinger != null) emptyList() else recorder.points(grid)
+        gestureOverlay.show(grid.area, path, twoFinger, listOf(title, detail))
     }
 
     private val GesturePlan.name: String
@@ -1301,6 +1312,10 @@ class KeyPipeline(
             is GesturePlan.LongPress -> "Long press"
             is GesturePlan.DoubleTap -> "Double tap"
             is GesturePlan.Swipe -> if (slow) "Drag" else "Swipe"
+            is GesturePlan.TwoFinger -> listOfNotNull(
+                stepsName(zoom, "Zoom in", "Zoom out"),
+                stepsName(turn, "Twirl right", "Twirl left"),
+            ).joinToString(" + ")
         }
 
     private fun findFirstFocusable(node: ScreenNode): ScreenNode? {

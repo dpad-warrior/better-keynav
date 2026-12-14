@@ -112,7 +112,7 @@ interface HintOverlay {
 
 /** The 3×4 gesture grid over [area], with the finger's path so far and a status banner. */
 interface GestureOverlay {
-    fun show(area: HintBounds, path: List<GesturePoint>, lines: List<String>)
+    fun show(area: HintBounds, path: List<GesturePoint>, twoFinger: GesturePlan.TwoFinger?, lines: List<String>)
     fun hide()
 }
 

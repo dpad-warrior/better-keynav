@@ -1,6 +1,11 @@
 package com.dpadwarrior.betterkeynav.accessibility.gestures
 
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintBounds
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** A point on screen, in pixels. */
 data class GesturePoint(val x: Int, val y: Int)
@@ -13,10 +18,20 @@ sealed class GesturePlan {
 
     /** A finger drawn through [points]: a quick flick, or a slow drag with [slow]. */
     data class Swipe(val points: List<GesturePoint>, val slow: Boolean) : GesturePlan()
-}
 
-/** Where an arrow key moves the finger. Up means the finger goes up the screen. */
-enum class GestureDirection { UP, DOWN, LEFT, RIGHT }
+    /**
+     * Two fingers moving at once, each along its own path: apart to zoom in ([zoom] > 0),
+     * together to zoom out (< 0), around their center clockwise to twirl right ([turn] > 0) or
+     * counterclockwise to twirl left (< 0). Both can happen in one gesture. [zoom] and [turn]
+     * count the key presses that made it, for the status.
+     */
+    data class TwoFinger(
+        val first: List<GesturePoint>,
+        val second: List<GesturePoint>,
+        val zoom: Int,
+        val turn: Int,
+    ) : GesturePlan()
+}
 
 /**
  * The 3×4 gesture grid, laid out like a phone keypad over [area]:
@@ -48,28 +63,50 @@ class GestureGrid(val area: HintBounds) {
     }
 
     /**
-     * Where an arrow from [from] takes the finger: a third of the area's height (up/down) or width
-     * (left/right) that way, kept off the area's outer edge. That margin matters: a swipe that
-     * reaches the top of the screen can pull down the notification shade instead.
+     * Two fingers around [center], on opposite ends of a diagonal through it.
+     *
+     * Zooming ([zoom] presses, capped at [MAX_ZOOM_STEPS]): the fingers start close together and
+     * end a sixth of the area's shorter side further out per press, or the reverse to zoom out.
+     * Twirling ([turn] presses, capped at [MAX_TURN_STEPS]): they turn [TURN_DEGREES] a press
+     * around the center, clockwise for positive [turn], a sixth of that side out from it.
+     * Every point is kept off the area's edge.
      */
-    fun move(from: GesturePoint, direction: GestureDirection): GesturePoint {
-        val width = area.right - area.left
-        val height = area.bottom - area.top
-        val marginX = width / EDGE_MARGIN_DIVISOR
-        val marginY = height / EDGE_MARGIN_DIVISOR
-        val moved = when (direction) {
-            GestureDirection.UP -> from.copy(y = from.y - height / 3)
-            GestureDirection.DOWN -> from.copy(y = from.y + height / 3)
-            GestureDirection.LEFT -> from.copy(x = from.x - width / 3)
-            GestureDirection.RIGHT -> from.copy(x = from.x + width / 3)
+    fun twoFinger(center: GesturePoint, zoom: Int, turn: Int): GesturePlan.TwoFinger {
+        val unit = minOf(area.right - area.left, area.bottom - area.top)
+        val margin = unit / 16
+        // Offsets along each axis of the diagonal; the radius is that times √2.
+        val near = margin
+        val far = near + unit / 6 * abs(zoom).coerceIn(1, MAX_ZOOM_STEPS)
+        val (fromOffset, toOffset) = when {
+            zoom > 0 -> near to far
+            zoom < 0 -> far to near
+            else -> unit / 6 to unit / 6
         }
-        return GesturePoint(
-            x = moved.x.coerceIn(area.left + marginX, area.right - marginX),
-            y = moved.y.coerceIn(area.top + marginY, area.bottom - marginY),
+        val turnSteps = turn.coerceIn(-MAX_TURN_STEPS, MAX_TURN_STEPS)
+        val sweep = Math.toRadians(TURN_DEGREES * turnSteps.toDouble())
+        // A straight line needs two points; an arc, one every 15 degrees.
+        val segments = maxOf(1, abs(TURN_DEGREES * turnSteps) / 15)
+
+        fun finger(startAngle: Double) = (0..segments).map { i ->
+            val t = i.toDouble() / segments
+            val radius = (fromOffset + (toOffset - fromOffset) * t) * sqrt(2.0)
+            // Screen y grows downwards, so a growing angle turns clockwise.
+            val angle = startAngle + sweep * t
+            GesturePoint(
+                x = (center.x + (radius * cos(angle)).roundToInt()).coerceIn(area.left + margin, area.right - margin),
+                y = (center.y + (radius * sin(angle)).roundToInt()).coerceIn(area.top + margin, area.bottom - margin),
+            )
+        }
+
+        return GesturePlan.TwoFinger(
+            first = finger(Math.toRadians(225.0)),
+            second = finger(Math.toRadians(45.0)),
+            zoom = zoom.coerceIn(-MAX_ZOOM_STEPS, MAX_ZOOM_STEPS),
+            turn = turnSteps,
         )
     }
 
-    /** The middle of the area, where an arrow starts when no cell was picked first. */
+    /** The middle of the area, where two fingers go when no cell was picked first. */
     val middle: GesturePoint
         get() = GesturePoint((area.left + area.right) / 2, (area.top + area.bottom) / 2)
 
@@ -80,7 +117,9 @@ class GestureGrid(val area: HintBounds) {
         /** The grid's keys, row by row. */
         const val KEYS = "123456789*0#"
 
-        private const val EDGE_MARGIN_DIVISOR = 16
+        const val MAX_ZOOM_STEPS = 3
+        const val MAX_TURN_STEPS = 4
+        const val TURN_DEGREES = 45
     }
 }
 
@@ -89,14 +128,18 @@ class GestureGrid(val area: HintBounds) {
  *
  * - one cell: a tap there, or a long press if its key was held;
  * - the same cell twice and nothing else: a double tap;
- * - anything longer: a swipe through the cell centers, an arrow adding a step that way from the
- *   last point. A held last key makes it a slow drag instead of a flick.
+ * - more cells: a swipe through their centers. A held last key makes it a slow drag instead of
+ *   a flick;
+ * - zoom or twirl presses: two fingers around the last cell (the middle with no cell), zooming by
+ *   the zoom-in presses minus the zoom-out ones and turning by the right presses minus the left
+ *   ones. Presses that cancel out are left out.
  */
 class GestureRecorder {
 
     private sealed class Step {
         data class Cell(val key: Char) : Step()
-        data class Arrow(val direction: GestureDirection) : Step()
+        data class Zoom(val zoomIn: Boolean) : Step()
+        data class Turn(val clockwise: Boolean) : Step()
     }
 
     private val steps = mutableListOf<Step>()
@@ -110,8 +153,13 @@ class GestureRecorder {
         lastHeld = false
     }
 
-    fun addArrow(direction: GestureDirection) {
-        steps += Step.Arrow(direction)
+    fun addZoom(zoomIn: Boolean) {
+        steps += Step.Zoom(zoomIn)
+        lastHeld = false
+    }
+
+    fun addTurn(clockwise: Boolean) {
+        steps += Step.Turn(clockwise)
         lastHeld = false
     }
 
@@ -120,16 +168,12 @@ class GestureRecorder {
         if (steps.isNotEmpty()) lastHeld = true
     }
 
-    /** The finger's path so far, for drawing; empty before the first key. */
+    /** The cell centers typed so far, in order, without repeats in a row. */
     fun points(grid: GestureGrid): List<GesturePoint> {
         val points = mutableListOf<GesturePoint>()
         for (step in steps) {
-            val next = when (step) {
-                is Step.Cell -> grid.center(step.key)
-                is Step.Arrow -> grid.move(points.lastOrNull() ?: grid.middle, step.direction)
-            }
-            // An arrow can start from the middle with no cell typed first.
-            if (points.isEmpty() && step is Step.Arrow) points += grid.middle
+            if (step !is Step.Cell) continue
+            val next = grid.center(step.key)
             if (points.lastOrNull() != next) points += next
         }
         return points
@@ -137,9 +181,15 @@ class GestureRecorder {
 
     /** The gesture the keys make, or null when nothing was typed. */
     fun plan(grid: GestureGrid): GesturePlan? {
-        if (steps.isEmpty()) return null
+        val zoom = steps.filterIsInstance<Step.Zoom>().sumOf { if (it.zoomIn) 1 else -1 }
+        val turn = steps.filterIsInstance<Step.Turn>().sumOf { if (it.clockwise) 1 else -1 }
+        if (zoom != 0 || turn != 0) {
+            val center = points(grid).lastOrNull() ?: grid.middle
+            return grid.twoFinger(center, zoom, turn)
+        }
         val cells = steps.filterIsInstance<Step.Cell>()
-        if (steps.size == 2 && cells.size == 2 && cells[0] == cells[1] && !lastHeld) {
+        if (cells.isEmpty()) return null
+        if (cells.size == 2 && cells[0] == cells[1] && !lastHeld) {
             return GesturePlan.DoubleTap(grid.center(cells[0].key))
         }
         val points = points(grid)

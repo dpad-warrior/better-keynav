@@ -13,7 +13,6 @@ class GestureGridTest {
     private fun record(vararg keys: Any, heldLast: Boolean = false) = GestureRecorder().apply {
         for (key in keys) when (key) {
             is Char -> addCell(key)
-            is GestureDirection -> addArrow(key)
         }
         if (heldLast) markLastHeld()
     }
@@ -70,31 +69,42 @@ class GestureGridTest {
     }
 
     @Test
-    fun `an arrow moves the finger a third of the screen that way`() {
+    fun `zooming in spreads two fingers along a diagonal through the center`() {
         assertEquals(
-            GesturePlan.Swipe(listOf(GesturePoint(240, 400), GesturePoint(240, 187)), slow = false),
-            record('8', GestureDirection.UP).plan(grid),
-        )
-        assertEquals(
-            GesturePlan.Swipe(listOf(GesturePoint(80, 240), GesturePoint(240, 240)), slow = false),
-            record('4', GestureDirection.RIGHT).plan(grid),
+            GesturePlan.TwoFinger(
+                first = listOf(GesturePoint(210, 210), GesturePoint(130, 130)),
+                second = listOf(GesturePoint(270, 270), GesturePoint(350, 350)),
+                zoom = 1,
+                turn = 0,
+            ),
+            grid.twoFinger(GesturePoint(240, 240), zoom = 1, turn = 0),
         )
     }
 
     @Test
-    fun `an arrow never takes the finger to the screen edge`() {
-        val plan = record('2', GestureDirection.UP).plan(grid) as GesturePlan.Swipe
+    fun `a twirl turns both fingers 45 degrees a press around the center`() {
+        val plan = grid.twoFinger(GesturePoint(240, 320), zoom = 0, turn = 2)
 
-        // A sixteenth of the height in from the top, so the shade isn't pulled.
-        assertEquals(GesturePoint(240, 40), plan.points.last())
+        // A quarter turn clockwise: up-left goes to up-right, down-right to down-left.
+        assertEquals(GesturePoint(160, 240), plan.first.first())
+        assertEquals(GesturePoint(320, 240), plan.first.last())
+        assertEquals(GesturePoint(320, 400), plan.second.first())
+        assertEquals(GesturePoint(160, 400), plan.second.last())
+        assertEquals(7, plan.first.size)
     }
 
     @Test
-    fun `an arrow with no key first starts from the middle`() {
-        assertEquals(
-            GesturePlan.Swipe(listOf(GesturePoint(240, 320), GesturePoint(400, 320)), slow = false),
-            record(GestureDirection.RIGHT).plan(grid),
-        )
+    fun `a twirl left turns the other way`() {
+        val plan = grid.twoFinger(GesturePoint(240, 320), zoom = 0, turn = -2)
+
+        assertEquals(GesturePoint(160, 400), plan.first.last())
+    }
+
+    @Test
+    fun `fingers stay off the edge near a corner`() {
+        val plan = grid.twoFinger(grid.center('1'), zoom = 3, turn = 0)
+
+        assertEquals(GesturePoint(30, 30), plan.first.last())
     }
 
     @Test

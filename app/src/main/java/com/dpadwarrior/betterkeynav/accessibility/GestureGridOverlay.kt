@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import com.dpadwarrior.betterkeynav.accessibility.gestures.GestureGrid
+import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePlan
 import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePoint
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintBounds
 
@@ -26,8 +27,8 @@ class GestureGridOverlay(context: Context, style: () -> OverlayStyle) {
     private val overlayView = GestureGridView(context, style)
     private var isAttached = false
 
-    fun show(area: HintBounds, path: List<GesturePoint>, lines: List<String>) {
-        overlayView.update(area, path, lines)
+    fun show(area: HintBounds, path: List<GesturePoint>, twoFinger: GesturePlan.TwoFinger?, lines: List<String>) {
+        overlayView.update(area, path, twoFinger, lines)
         try {
             if (!isAttached) {
                 windowManager.addView(overlayView, buildLayoutParams())
@@ -71,11 +72,13 @@ private class GestureGridView(context: Context, private val style: () -> Overlay
 
     private var area = HintBounds(0, 0, 0, 0)
     private var path: List<GesturePoint> = emptyList()
+    private var twoFinger: GesturePlan.TwoFinger? = null
     private var lines: List<String> = emptyList()
 
-    fun update(area: HintBounds, path: List<GesturePoint>, lines: List<String>) {
+    fun update(area: HintBounds, path: List<GesturePoint>, twoFinger: GesturePlan.TwoFinger?, lines: List<String>) {
         this.area = area
         this.path = path
+        this.twoFinger = twoFinger
         this.lines = lines
         invalidate()
     }
@@ -154,27 +157,41 @@ private class GestureGridView(context: Context, private val style: () -> Overlay
             )
         }
 
-        // The path typed so far, with a ring on its last point.
-        pathPaint.color = Color.WHITE
-        if (path.size > 1) {
-            val line = Path().apply {
-                moveTo(path[0].x.toFloat(), path[0].y.toFloat())
-                for (point in path.drop(1)) lineTo(point.x.toFloat(), point.y.toFloat())
+        // The path typed so far, with a dot on its last point; for two fingers, each one's path
+        // with a dot where it ends.
+        val fingers = twoFinger
+        if (fingers != null) {
+            for (finger in listOf(fingers.first, fingers.second)) {
+                drawLine(canvas, finger, solid)
+                drawDot(canvas, finger.last(), solid)
             }
-            pathPaint.strokeWidth = 7f * density
-            pathPaint.color = Color.argb(160, 0, 0, 0)
-            canvas.drawPath(line, pathPaint)
-            pathPaint.strokeWidth = 4f * density
-            pathPaint.color = solid
-            canvas.drawPath(line, pathPaint)
-        }
-        dotPaint.color = solid
-        path.lastOrNull()?.let { last ->
-            canvas.drawCircle(last.x.toFloat(), last.y.toFloat(), 9f * density, dotPaint)
-            canvas.drawCircle(last.x.toFloat(), last.y.toFloat(), 9f * density, dotRingPaint)
+        } else {
+            drawLine(canvas, path, solid)
+            path.lastOrNull()?.let { drawDot(canvas, it, solid) }
         }
 
         // On the line between the second and third rows: the one place it covers no key.
         banner.draw(canvas, width, lines, fill, centerY = top + cellHeight * 2)
+    }
+
+    /** A line through [points], dark-edged so it shows on any background. */
+    private fun drawLine(canvas: Canvas, points: List<GesturePoint>, color: Int) {
+        if (points.size < 2) return
+        val line = Path().apply {
+            moveTo(points[0].x.toFloat(), points[0].y.toFloat())
+            for (point in points.drop(1)) lineTo(point.x.toFloat(), point.y.toFloat())
+        }
+        pathPaint.strokeWidth = 7f * density
+        pathPaint.color = Color.argb(160, 0, 0, 0)
+        canvas.drawPath(line, pathPaint)
+        pathPaint.strokeWidth = 4f * density
+        pathPaint.color = color
+        canvas.drawPath(line, pathPaint)
+    }
+
+    private fun drawDot(canvas: Canvas, point: GesturePoint, color: Int) {
+        dotPaint.color = color
+        canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), 9f * density, dotPaint)
+        canvas.drawCircle(point.x.toFloat(), point.y.toFloat(), 9f * density, dotRingPaint)
     }
 }

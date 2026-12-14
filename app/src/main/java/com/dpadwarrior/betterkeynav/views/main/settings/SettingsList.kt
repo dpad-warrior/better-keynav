@@ -229,7 +229,7 @@ fun SettingsList(
                     stops = stops,
                     title = "Gesture grid key",
                     description = "Hold it and type keys on the 1–# grid, let go to swipe or tap there. " +
-                        "Or tap it, type, and press OK. The key loses its usual job",
+                        "Up/down zoom, left/right twirl. Or tap it, type, and press OK. The key loses its usual job",
                     onEdit = onEdit,
                     dimmed = dimmed
                 )

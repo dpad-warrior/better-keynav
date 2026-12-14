@@ -47,16 +47,82 @@ class GestureModeTest {
     }
 
     @Test
-    fun `a key then an arrow swipes the finger that way`() {
+    fun `a key then right twirls clockwise around its cell, and left the other way`() {
         h.down(gestureKey)
-        h.press(KeyEvent.KEYCODE_8)
+        h.press(KeyEvent.KEYCODE_5)
+        h.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("Gesture: twirl right", h.gestureOverlay.lines.first())
+        h.up(gestureKey)
+        h.down(gestureKey)
+        h.press(KeyEvent.KEYCODE_5)
+        h.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        h.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals("Gesture: twirl left ×2", h.gestureOverlay.lines.first())
+        h.up(gestureKey)
+
+        val turns = h.screen.gestures.map { (it as GesturePlan.TwoFinger).turn }
+        assertEquals(listOf(1, -2), turns)
+    }
+
+    @Test
+    fun `zoom and twirl together make one gesture`() {
+        h.down(gestureKey)
+        h.press(KeyEvent.KEYCODE_5)
         h.press(KeyEvent.KEYCODE_DPAD_UP)
+        h.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("Gesture: zoom in + twirl right", h.gestureOverlay.lines.first())
+        h.up(gestureKey)
+
+        val plan = h.screen.gestures.single() as GesturePlan.TwoFinger
+        assertEquals(1, plan.zoom)
+        assertEquals(1, plan.turn)
+    }
+
+    @Test
+    fun `a key then up pinches open around its cell`() {
+        h.down(gestureKey)
+        h.press(KeyEvent.KEYCODE_5)
+        h.press(KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals("Gesture: zoom in", h.gestureOverlay.lines.first())
+        assertTrue(h.gestureOverlay.path.isEmpty())
         h.up(gestureKey)
 
         assertEquals(
-            listOf<GesturePlan>(GesturePlan.Swipe(listOf(GesturePoint(240, 400), GesturePoint(240, 187)), slow = false)),
+            listOf<GesturePlan>(
+                GesturePlan.TwoFinger(
+                    first = listOf(GesturePoint(210, 210), GesturePoint(130, 130)),
+                    second = listOf(GesturePoint(270, 270), GesturePoint(350, 350)),
+                    zoom = 1,
+                    turn = 0,
+                )
+            ),
             h.screen.gestures,
         )
+    }
+
+    @Test
+    fun `down pinches closed, from the middle with no key first`() {
+        h.press(gestureKey)
+        h.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        h.press(KeyEvent.KEYCODE_DPAD_CENTER)
+
+        val pinch = h.screen.gestures.single() as GesturePlan.TwoFinger
+        assertEquals(-1, pinch.zoom)
+        assertEquals(listOf(GesturePoint(130, 210), GesturePoint(210, 290)), pinch.first)
+    }
+
+    @Test
+    fun `each press zooms further, and up then down cancel out`() {
+        h.down(gestureKey)
+        h.press(KeyEvent.KEYCODE_5)
+        h.press(KeyEvent.KEYCODE_DPAD_UP)
+        h.press(KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals("Gesture: zoom in ×2", h.gestureOverlay.lines.first())
+        h.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        h.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        h.up(gestureKey)
+
+        assertEquals(listOf<GesturePlan>(GesturePlan.Tap(p5)), h.screen.gestures)
     }
 
     @Test
@@ -169,8 +235,7 @@ class GestureModeTest {
         h.press(KeyEvent.KEYCODE_L)
         h.up(gestureKey)
 
-        val swipe = h.screen.gestures.single() as GesturePlan.Swipe
-        assertEquals(GesturePoint(400, 240), swipe.points.last())
+        assertEquals(1, (h.screen.gestures.single() as GesturePlan.TwoFinger).turn)
         assertEquals(emptyList<Injected>(), h.shizuku.injected)
     }
 
