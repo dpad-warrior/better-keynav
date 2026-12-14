@@ -4,5 +4,5 @@
     <!-- Shown in Android's Accessibility settings, where the user decides whether to grant the
          service. Must explain what it can see and do, in plain words. -->
     <string name="accessibility_service_summary">D-pad and keyboard shortcuts, Quick Jump hints</string>
-    <string name="accessibility_service_description">BetterKeyNav reads your key presses to run the shortcuts you set up (other keys pass through), and reads the screen to find items and draw hints. It only focuses, taps or scrolls when you ask. It has no internet access, so nothing leaves your phone.</string>
+    <string name="accessibility_service_description">BetterKeyNav reads your key presses to run the shortcuts you set up (other keys pass through), and reads the screen to find items and draw hints. It only focuses, taps, scrolls or touches the screen when you ask. It has no internet access, so nothing leaves your phone.</string>
 </resources>

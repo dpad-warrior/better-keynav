@@ -40,6 +40,7 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
     private val focusHighlightAppFilterMode = AtomicReference(AppFilterMode.ALL_EXCEPT_SELECTED)
     private val focusHighlightAppList = AtomicReference<Set<String>>(emptySet())
     private val focusHighlightOverlay by lazy { FocusHighlightOverlay(this) }
+    private val overlayStyle = AtomicReference(OverlayStyle())
 
     private val pipeline by lazy {
         KeyPipeline(
@@ -47,11 +48,12 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
             settings = settings,
             keyboard = AndroidKeyboard,
             injector = (application as BetterKeyNav).shizukuKeyInjector,
-            hintOverlay = ServiceHintOverlay(this),
-            inputModeBanner = ServiceInputModeBanner(this),
+            hintOverlay = ServiceHintOverlay(this, overlayStyle::get),
+            inputModeBanner = ServiceInputModeBanner(this, overlayStyle::get),
             statusToast = ServiceStatusToast(this),
             touchBlocker = ServiceTouchBlocker(this),
             longPressTimer = MainLooperLongPressTimer(),
+            gestureOverlay = ServiceGestureOverlay(this, overlayStyle::get),
         )
     }
 
@@ -186,6 +188,12 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
             settings.clickModifierKeyCode = keyCode
             if (changed) pipeline.onClickModifierRebound()
         } }
+        serviceScope.launch { prefs.hintTapAction.collect { settings.hintTapAction = it } }
+        serviceScope.launch { prefs.hintHoldAction.collect { settings.hintHoldAction = it } }
+        serviceScope.launch { prefs.overlayStyle.collect { overlayStyle.set(it) } }
+        serviceScope.launch { prefs.simulatedTapAppFilterMode.collect { settings.simulatedTapAppFilterMode = it } }
+        serviceScope.launch { prefs.simulatedTapAppList.collect { settings.simulatedTapAppList = it } }
+        serviceScope.launch { prefs.gestureKeyCode.collect { settings.gestureKeyCode = it } }
         serviceScope.launch { prefs.touchLockAppFilterMode.collect {
             settings.touchLockAppFilterMode = it
             pipeline.onTouchLockFilterChanged()

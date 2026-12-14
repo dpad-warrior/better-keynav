@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.5.0-beta](https://github.com/dpad-warrior/better-keynav/compare/v0.4.0-beta...v0.5.0-beta) (2026-12-12)
+
+
+### Features
+
+* **quick jump:** choose whether tapping a label focuses or clicks, and whether holding it long-presses the item or does the opposite of a tap (e53d491)
+* **quick jump:** real touch for clicks and long-presses in the apps you pick, for apps like Telegram that ignore accessibility clicks (0214204)
+* **overlays:** color and opacity for Quick Jump labels and banners (e53d491)
+
+
+### Bug Fixes
+
+* the Input Mode banner and the Quick Jump status wrap instead of running out of their box on narrow screens; the Input Mode banner shrinks after 3 seconds (e53d491)
+* Quick Jump labels on nested items no longer stack on top of each other (e53d491)
+* the Input Mode banner no longer draws over an open Quick Jump (e53d491)
+* Quick Jump on a screen with nothing to label says so, and the app no longer gets half of the trigger key's press (e53d491)
+* settings rows that cycle a value keep the same size (0214204)
+
 ## [0.4.0-beta](https://github.com/dpad-warrior/better-keynav/compare/v0.3.0-beta...v0.4.0-beta) (2026-12-09)
 
 

@@ -1,6 +1,9 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
+import com.dpadwarrior.betterkeynav.accessibility.HintAction
+import com.dpadwarrior.betterkeynav.accessibility.HintHoldAction
+import com.dpadwarrior.betterkeynav.accessibility.OverlayStyle
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
 import com.dpadwarrior.betterkeynav.shizuku.ShizukuState
 
@@ -16,7 +19,13 @@ data class SettingsState(
     val quickJump: Int? = null,
     val quickJumpHintStyle: QuickJumpHintStyle = QuickJumpHintStyle.NUMBERS,
     val clickModifierKeyCode: Int? = null,
+    val hintTapAction: HintAction = HintAction.FOCUS,
+    val hintHoldAction: HintHoldAction = HintHoldAction.LONG_PRESS,
+    val overlayStyle: OverlayStyle = OverlayStyle(),
+    val simulatedTapAppFilterMode: AppFilterMode = AppFilterMode.ONLY_SELECTED,
+    val simulatedTapAppList: Set<String> = emptySet(),
     val touchLockKeyCode: Int? = null,
+    val gestureKeyCode: Int? = null,
     val touchLockAppFilterMode: AppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED,
     val touchLockAppList: Set<String> = emptySet(),
     val dpadUp: Int? = null,
@@ -37,6 +46,7 @@ data class SettingsState(
             KeyBindingTarget.JUMP_TO_FIRST to jumpToFirst,
             KeyBindingTarget.JUMP_TO_LAST to jumpToLast,
             KeyBindingTarget.TOUCH_LOCK to touchLockKeyCode,
+            KeyBindingTarget.GESTURE to gestureKeyCode,
             KeyBindingTarget.DPAD_UP to dpadUp,
             KeyBindingTarget.DPAD_DOWN to dpadDown,
             KeyBindingTarget.DPAD_LEFT to dpadLeft,
@@ -51,10 +61,12 @@ data class SettingsState(
     fun appFilterMode(feature: AppFilterFeature): AppFilterMode = when (feature) {
         AppFilterFeature.FOCUS_HIGHLIGHT -> focusHighlightAppFilterMode
         AppFilterFeature.TOUCH_LOCK -> touchLockAppFilterMode
+        AppFilterFeature.SIMULATED_TAP -> simulatedTapAppFilterMode
     }
 
     fun appFilterApps(feature: AppFilterFeature): Set<String> = when (feature) {
         AppFilterFeature.FOCUS_HIGHLIGHT -> focusHighlightAppList
         AppFilterFeature.TOUCH_LOCK -> touchLockAppList
+        AppFilterFeature.SIMULATED_TAP -> simulatedTapAppList
     }
 }

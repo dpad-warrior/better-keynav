@@ -1,6 +1,8 @@
 package com.dpadwarrior.betterkeynav.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -15,6 +17,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.dpadwarrior.betterkeynav.accessibility.appconfigs.AppAccessibilityConfig
 import com.dpadwarrior.betterkeynav.accessibility.appconfigs.AppConfigLoader
+import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePlan
+import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePoint
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintBounds
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintWindow
 import com.dpadwarrior.betterkeynav.accessibility.hints.toHintBounds
@@ -41,6 +45,7 @@ class AccessibilityScreenNode(val node: AccessibilityNodeInfo) : ScreenNode {
     override val isEditable get() = node.isEditable
     override val isFocusable get() = node.isFocusable
     override val isClickable get() = node.isClickable
+    override val isLongClickable get() = node.isLongClickable
     override val isVisibleToUser get() = node.isVisibleToUser
     override val text get() = node.text
     override val textSelectionStart get() = node.textSelectionStart
@@ -57,6 +62,7 @@ class AccessibilityScreenNode(val node: AccessibilityNodeInfo) : ScreenNode {
 
     override fun focus() = node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
     override fun click() = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    override fun longClick() = node.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
     override fun scroll(action: ScrollAction) = node.performAction(action.accessibilityActionId())
     override fun toScrollNode() = node.toScrollNode()
 
@@ -132,6 +138,70 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
         ?.let(::AccessibilityScreenNode)
 
     override fun performGlobalAction(action: Int) = service.performGlobalAction(action)
+
+    override fun tap(bounds: HintBounds, long: Boolean): Boolean {
+        val path = Path().apply { moveTo(bounds.centerX.toFloat(), bounds.centerY.toFloat()) }
+        // A long press is held past the app's long-press timeout, with some margin so a busy app
+        // still sees it as long; a tap is short enough never to count as one.
+        val duration = if (long) ViewConfiguration.getLongPressTimeout() + LONG_PRESS_MARGIN_MS else TAP_MS
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
+            .build()
+        return service.dispatchGesture(gesture, null, null)
+    }
+
+    override fun gestureArea(activeRoot: ScreenNode): HintBounds {
+        val windowId = (activeRoot as AccessibilityScreenNode).node.windowId
+        val windowList = service.windows
+        val bounds = windowList.firstOrNull { it.id == windowId }
+            ?.let { window -> Rect().also(window::getBoundsInScreen).toHintBounds() }
+        windowList.forEach { it.recycle() }
+        return bounds?.takeUnless { it.isEmpty } ?: activeRoot.boundsInScreen()
+    }
+
+    override fun performGesture(plan: GesturePlan): Boolean {
+        val builder = GestureDescription.Builder()
+        when (plan) {
+            is GesturePlan.Tap -> builder.addStroke(stroke(listOf(plan.point), 0, TAP_MS))
+            is GesturePlan.LongPress -> builder.addStroke(
+                stroke(listOf(plan.point), 0, ViewConfiguration.getLongPressTimeout() + LONG_PRESS_MARGIN_MS)
+            )
+            // Well inside the double-tap timeout (300 ms by default).
+            is GesturePlan.DoubleTap -> builder
+                .addStroke(stroke(listOf(plan.point), 0, TAP_MS))
+                .addStroke(stroke(listOf(plan.point), DOUBLE_TAP_GAP_MS, TAP_MS))
+            // A flick fast enough to fling a list; a drag slow enough not to.
+            is GesturePlan.Swipe -> builder.addStroke(
+                stroke(plan.points, 0, if (plan.slow) DRAG_MS else FLICK_MS)
+            )
+            // Both fingers down together, moving at the same pace.
+            is GesturePlan.TwoFinger -> {
+                val duration = if (plan.turn != 0) TWIRL_MS else PINCH_MS
+                builder
+                    .addStroke(stroke(plan.first, 0, duration))
+                    .addStroke(stroke(plan.second, 0, duration))
+            }
+        }
+        return service.dispatchGesture(builder.build(), null, null)
+    }
+
+    private fun stroke(points: List<GesturePoint>, startMs: Long, durationMs: Long): GestureDescription.StrokeDescription {
+        val path = Path().apply {
+            moveTo(points[0].x.toFloat(), points[0].y.toFloat())
+            for (point in points.drop(1)) lineTo(point.x.toFloat(), point.y.toFloat())
+        }
+        return GestureDescription.StrokeDescription(path, startMs, durationMs)
+    }
+
+    private companion object {
+        const val FLICK_MS = 250L
+        const val PINCH_MS = 400L
+        const val TWIRL_MS = 600L
+        const val DRAG_MS = 1_200L
+        const val DOUBLE_TAP_GAP_MS = 120L
+        const val TAP_MS = 50L
+        const val LONG_PRESS_MARGIN_MS = 300L
+    }
 }
 
 object AndroidKeyboard : Keyboard {
@@ -157,8 +227,11 @@ class MainLooperLongPressTimer : LongPressTimer {
     override fun cancel(task: Runnable) = handler.removeCallbacks(task)
 }
 
-class ServiceHintOverlay(service: AccessibilityService) : HintOverlay {
-    private val overlay by lazy { QuickJumpOverlay(service) }
+class ServiceHintOverlay(
+    service: AccessibilityService,
+    style: () -> OverlayStyle,
+) : HintOverlay {
+    private val overlay by lazy { QuickJumpOverlay(service, style) }
 
     override fun show(labels: List<Pair<String, HintBounds>>, status: QuickJumpOverlay.Status) =
         overlay.show(labels.map { (label, bounds) -> label to bounds.toRect() }, status)
@@ -167,8 +240,23 @@ class ServiceHintOverlay(service: AccessibilityService) : HintOverlay {
     override fun hide() = overlay.hide()
 }
 
-class ServiceInputModeBanner(service: AccessibilityService) : InputModeBanner {
-    private val overlay by lazy { InputModeOverlay(service) }
+class ServiceGestureOverlay(
+    service: AccessibilityService,
+    style: () -> OverlayStyle,
+) : GestureOverlay {
+    private val overlay by lazy { GestureGridOverlay(service, style) }
+
+    override fun show(area: HintBounds, path: List<GesturePoint>, twoFinger: GesturePlan.TwoFinger?, lines: List<String>) =
+        overlay.show(area, path, twoFinger, lines)
+
+    override fun hide() = overlay.hide()
+}
+
+class ServiceInputModeBanner(
+    service: AccessibilityService,
+    style: () -> OverlayStyle,
+) : InputModeBanner {
+    private val overlay by lazy { InputModeOverlay(service, style) }
 
     override fun show() = overlay.show()
     override fun hide() = overlay.hide()
