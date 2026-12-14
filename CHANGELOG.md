@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1-beta](https://github.com/dpad-warrior/better-keynav/compare/v0.4.0-beta...v0.4.1-beta) (2026-12-11)
+
+
+### Bug Fixes
+
+* close Quick Jump on screen off and over System UI text fields ([#38](https://github.com/dpad-warrior/better-keynav/issues/38)) ([64c82c4](https://github.com/dpad-warrior/better-keynav/commit/64c82c4e073b52bf3fa4fa9bfc5d4f5047601e70))
+* inject D-pad keys through Shizuku's binder instead of a UserService ([#34](https://github.com/dpad-warrior/better-keynav/issues/34)) ([52ead1b](https://github.com/dpad-warrior/better-keynav/commit/52ead1bbea723ba73917d3e9e7ade2f9ca31c7b4))
+
 ## [0.4.0-beta](https://github.com/dpad-warrior/better-keynav/compare/v0.3.0-beta...v0.4.0-beta) (2026-12-09)
 
 
