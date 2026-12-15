@@ -1,6 +1,7 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
 import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -9,8 +10,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
+import com.dpadwarrior.betterkeynav.accessibility.OverlayColor
+import com.dpadwarrior.betterkeynav.accessibility.OverlayStyle
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
 import com.dpadwarrior.betterkeynav.shizuku.ShizukuState
 import com.dpadwarrior.betterkeynav.views.BetterKeyNavTheme
@@ -51,11 +58,7 @@ fun SettingsList(
                     onClick = { onAction(SettingsAction.SetHintStyle(state.quickJumpHintStyle.other)) },
                     dimmed = dimmed
                 ) {
-                    Text(
-                        text = state.quickJumpHintStyle.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    ValueText(state.quickJumpHintStyle.label, QuickJumpHintStyle.entries.map { it.label })
                 }
             }
             row {
@@ -68,6 +71,33 @@ fun SettingsList(
                     onEdit = onEdit,
                     dimmed = dimmed
                 )
+            }
+        }
+
+        SettingsSection(title = "Labels and banners") {
+            row {
+                SettingRow(
+                    stop = FocusStop.OVERLAY_COLOR,
+                    stops = stops,
+                    title = "Color",
+                    description = "Quick Jump labels and the banners at the top",
+                    onClick = { onAction(SettingsAction.SetOverlayColor(state.overlayStyle.color.next)) },
+                    dimmed = dimmed
+                ) {
+                    ValueText(state.overlayStyle.color.label, OverlayColor.entries.map { it.label })
+                }
+            }
+            row {
+                SettingRow(
+                    stop = FocusStop.OVERLAY_OPACITY,
+                    stops = stops,
+                    title = "Opacity",
+                    description = "Lower lets the app show through. Text stays solid",
+                    onClick = { onAction(SettingsAction.SetOverlayOpacity(nextOpacity(state.overlayStyle.opacityPercent))) },
+                    dimmed = dimmed
+                ) {
+                    ValueText("${state.overlayStyle.opacityPercent}%", listOf("100%"))
+                }
             }
         }
 
@@ -195,6 +225,44 @@ fun SettingsList(
         )
     }
 }
+
+/**
+ * A row's current value, shown on its right; pressing the row moves to the next value. Takes the
+ * room of the widest of [allValues], so the row doesn't change size as the value cycles.
+ */
+@Composable
+private fun ValueText(text: String, allValues: List<String>) {
+    Box(contentAlignment = Alignment.CenterEnd) {
+        // Invisible, just to take up the widest value's room.
+        for (value in allValues) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                modifier = Modifier.alpha(0f).clearAndSetSemantics {}
+            )
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1
+        )
+    }
+}
+
+private val OverlayColor.label: String
+    get() = when (this) {
+        OverlayColor.THEME -> "Theme"
+        else -> name.lowercase().replaceFirstChar { it.uppercase() }
+    }
+
+private val OverlayColor.next: OverlayColor
+    get() = OverlayColor.entries[(ordinal + 1) % OverlayColor.entries.size]
+
+/** The next opacity step down, wrapping back to 100%; an off-step value goes to the nearest below. */
+private fun nextOpacity(current: Int): Int =
+    OverlayStyle.OPACITY_STEPS.firstOrNull { it < current } ?: OverlayStyle.OPACITY_STEPS.first()
 
 private val QuickJumpHintStyle.label: String
     get() = when (this) {

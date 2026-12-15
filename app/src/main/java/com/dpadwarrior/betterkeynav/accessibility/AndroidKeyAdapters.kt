@@ -157,8 +157,11 @@ class MainLooperLongPressTimer : LongPressTimer {
     override fun cancel(task: Runnable) = handler.removeCallbacks(task)
 }
 
-class ServiceHintOverlay(service: AccessibilityService) : HintOverlay {
-    private val overlay by lazy { QuickJumpOverlay(service) }
+class ServiceHintOverlay(
+    service: AccessibilityService,
+    style: () -> OverlayStyle,
+) : HintOverlay {
+    private val overlay by lazy { QuickJumpOverlay(service, style) }
 
     override fun show(labels: List<Pair<String, HintBounds>>, status: QuickJumpOverlay.Status) =
         overlay.show(labels.map { (label, bounds) -> label to bounds.toRect() }, status)
@@ -167,8 +170,11 @@ class ServiceHintOverlay(service: AccessibilityService) : HintOverlay {
     override fun hide() = overlay.hide()
 }
 
-class ServiceInputModeBanner(service: AccessibilityService) : InputModeBanner {
-    private val overlay by lazy { InputModeOverlay(service) }
+class ServiceInputModeBanner(
+    service: AccessibilityService,
+    style: () -> OverlayStyle,
+) : InputModeBanner {
+    private val overlay by lazy { InputModeOverlay(service, style) }
 
     override fun show() = overlay.show()
     override fun hide() = overlay.hide()
