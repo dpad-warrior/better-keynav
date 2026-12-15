@@ -12,6 +12,8 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import com.dpadwarrior.betterkeynav.accessibility.hints.BadgeRect
+import com.dpadwarrior.betterkeynav.accessibility.hints.HintBadgeLayout
 
 /**
  * Draws a labeled badge (digits or letters) over the focusable/clickable elements on the current
@@ -43,7 +45,11 @@ class QuickJumpOverlay(context: Context) {
                 listOfNotNull(
                     modifierName?.takeUnless { clickMode }?.let { "hold $it to click" },
                     "Page $page of $pageCount  ◄►".takeIf { pageCount > 1 },
-                ).joinToString("  ·  ").ifEmpty { null },
+                )
+                    // No-break spaces inside each part: on a narrow screen the line wraps
+                    // between the parts, never in the middle of one.
+                    .map { it.replace(' ', '\u00A0') }
+                    .joinToString("  ·  ").ifEmpty { null },
             )
     }
 
@@ -121,7 +127,6 @@ private class QuickJumpOverlayView(context: Context) : View(context) {
     // matching the convention used by browser "link hint" overlays this feature is modeled on.
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = resolveOverlayLabelColor(context)
     }
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -130,66 +135,34 @@ private class QuickJumpOverlayView(context: Context) : View(context) {
         textAlign = Paint.Align.LEFT
     }
 
-    private val pageInfoCornerRadius = 8f * density
-    private val pageInfoPaddingHorizontal = 16f * density
-    private val pageInfoPaddingVertical = 10f * density
-    private val pageInfoMarginTop = 24f * density
-
-    private val pageInfoBadgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = resolveOverlayLabelColor(context)
-    }
-
-    private val pageInfoTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textSize = 18f * density
-        textAlign = Paint.Align.CENTER
-    }
-
-    private val statusDetailTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textSize = 13f * density
-        textAlign = Paint.Align.CENTER
-    }
-    private val statusLineSpacing = 4f * density
+    private val statusBanner = OverlayBanner(context)
+    private val badgeGap = 2f * density
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        for ((text, bounds) in labels) {
-            val textWidth = textPaint.measureText(text)
-            val badgeLeft = bounds.left.toFloat()
-            val badgeTop = bounds.top.toFloat()
-            val badgeRect = RectF(
-                badgeLeft,
-                badgeTop,
-                badgeLeft + textWidth + paddingHorizontal * 2,
-                badgeTop + textPaint.textSize + paddingVertical * 2
+        val fill = resolveOverlayLabelColor(context)
+        badgePaint.color = fill
+        val badgeHeight = textPaint.textSize + paddingVertical * 2
+        val wanted = labels.map { (text, bounds) ->
+            BadgeRect(
+                left = bounds.left.toFloat(),
+                top = bounds.top.toFloat(),
+                width = textPaint.measureText(text) + paddingHorizontal * 2,
+                height = badgeHeight,
             )
+        }
+        val placed = HintBadgeLayout.place(wanted, width.toFloat(), height.toFloat(), badgeGap)
+        for ((index, box) in placed.withIndex()) {
+            val badgeRect = RectF(box.left, box.top, box.right, box.bottom)
             canvas.drawRoundRect(badgeRect, cornerRadius, cornerRadius, badgePaint)
             canvas.drawText(
-                text,
-                badgeLeft + paddingHorizontal,
-                badgeTop + paddingVertical + textPaint.textSize * 0.85f,
+                labels[index].first,
+                box.left + paddingHorizontal,
+                box.top + paddingVertical + textPaint.textSize * 0.85f,
                 textPaint
             )
         }
 
-        if (statusLines.isEmpty()) return
-        val lines = statusLines.mapIndexed { i, line ->
-            line to if (i == 0) pageInfoTextPaint else statusDetailTextPaint
-        }
-        val textWidth = lines.maxOf { (line, paint) -> paint.measureText(line) }
-        val textHeight = lines.sumOf { (_, paint) -> paint.textSize.toDouble() }.toFloat() +
-            statusLineSpacing * (lines.size - 1)
-        val badgeWidth = textWidth + pageInfoPaddingHorizontal * 2
-        val badgeHeight = textHeight + pageInfoPaddingVertical * 2
-        val left = (width - badgeWidth) / 2f
-        val rect = RectF(left, pageInfoMarginTop, left + badgeWidth, pageInfoMarginTop + badgeHeight)
-        canvas.drawRoundRect(rect, pageInfoCornerRadius, pageInfoCornerRadius, pageInfoBadgePaint)
-        var lineTop = pageInfoMarginTop + pageInfoPaddingVertical
-        for ((line, paint) in lines) {
-            canvas.drawText(line, width / 2f, lineTop + paint.textSize * 0.85f, paint)
-            lineTop += paint.textSize + statusLineSpacing
-        }
+        statusBanner.draw(canvas, width, statusLines, fill)
     }
 }
