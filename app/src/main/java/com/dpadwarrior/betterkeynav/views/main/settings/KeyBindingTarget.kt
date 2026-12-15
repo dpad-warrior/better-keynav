@@ -7,6 +7,7 @@ enum class KeyBindingTarget(val label: String) {
     JUMP_TO_FIRST("Jump to first"),
     JUMP_TO_LAST("Jump to last"),
     TOUCH_LOCK("Touch lock"),
+    GESTURE("Gesture grid"),
     DPAD_UP("D-pad Up"),
     DPAD_DOWN("D-pad Down"),
     DPAD_LEFT("D-pad Left"),

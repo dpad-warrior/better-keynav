@@ -43,6 +43,7 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
     private val OVERLAY_OPACITY = intPreferencesKey("overlay_opacity")
     private val SIMULATED_TAP_APP_FILTER_MODE = stringPreferencesKey("simulated_tap_app_filter_mode")
     private val SIMULATED_TAP_APP_LIST = stringSetPreferencesKey("simulated_tap_app_list")
+    private val GESTURE_KEY_CODE = intPreferencesKey("gesture_key_code")
     private val TOUCH_LOCK_KEY_CODE = intPreferencesKey("touch_lock_key_code")
     private val TOUCH_LOCK_APP_FILTER_MODE = stringPreferencesKey("touch_lock_app_filter_mode")
     private val TOUCH_LOCK_APP_LIST = stringSetPreferencesKey("touch_lock_app_list")
@@ -138,6 +139,9 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     val simulatedTapAppList: Flow<Set<String>> =
         dataStore.data.map { prefs -> prefs[SIMULATED_TAP_APP_LIST] ?: emptySet() }
+
+    val gestureKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[GESTURE_KEY_CODE]?.takeIf { it != NO_BINDING } }
 
     val touchLockKeyCode: Flow<Int?> =
         dataStore.data.map { prefs -> prefs[TOUCH_LOCK_KEY_CODE]?.takeIf { it != NO_BINDING } }
@@ -240,6 +244,10 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setSimulatedTapAppList(packages: Set<String>) {
         dataStore.edit { prefs -> prefs[SIMULATED_TAP_APP_LIST] = packages }
+    }
+
+    suspend fun setGestureKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[GESTURE_KEY_CODE] = keyCode ?: NO_BINDING }
     }
 
     suspend fun setTouchLockKeyCode(keyCode: Int?) {

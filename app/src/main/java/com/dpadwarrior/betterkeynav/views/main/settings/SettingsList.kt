@@ -221,6 +221,21 @@ fun SettingsList(
             }
         }
 
+        SettingsSection(title = "Gestures") {
+            row {
+                KeyBindingRow(
+                    target = KeyBindingTarget.GESTURE,
+                    state = state,
+                    stops = stops,
+                    title = "Gesture grid key",
+                    description = "Hold it and type keys on the 1–# grid, let go to swipe or tap there. " +
+                        "Up/down zoom, left/right twirl. Or tap it, type, and press OK. The key loses its usual job",
+                    onEdit = onEdit,
+                    dimmed = dimmed
+                )
+            }
+        }
+
         SettingsSection(title = "D-pad remapping") {
             dpadRows(state = state, stops = stops, onAction = onAction, onEdit = onEdit, dimmed = dimmed)
         }

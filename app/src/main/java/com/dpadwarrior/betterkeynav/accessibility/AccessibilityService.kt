@@ -53,6 +53,7 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
             statusToast = ServiceStatusToast(this),
             touchBlocker = ServiceTouchBlocker(this),
             longPressTimer = MainLooperLongPressTimer(),
+            gestureOverlay = ServiceGestureOverlay(this, overlayStyle::get),
         )
     }
 
@@ -192,6 +193,7 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
         serviceScope.launch { prefs.overlayStyle.collect { overlayStyle.set(it) } }
         serviceScope.launch { prefs.simulatedTapAppFilterMode.collect { settings.simulatedTapAppFilterMode = it } }
         serviceScope.launch { prefs.simulatedTapAppList.collect { settings.simulatedTapAppList = it } }
+        serviceScope.launch { prefs.gestureKeyCode.collect { settings.gestureKeyCode = it } }
         serviceScope.launch { prefs.touchLockAppFilterMode.collect {
             settings.touchLockAppFilterMode = it
             pipeline.onTouchLockFilterChanged()

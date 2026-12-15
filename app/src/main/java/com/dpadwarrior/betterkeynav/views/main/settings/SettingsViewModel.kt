@@ -55,6 +55,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         state.copy(simulatedTapAppFilterMode = mode)
     }.combine(prefs.simulatedTapAppList) { state, packages ->
         state.copy(simulatedTapAppList = packages)
+    }.combine(prefs.gestureKeyCode) { state, gestureKeyCode ->
+        state.copy(gestureKeyCode = gestureKeyCode)
     }.combine(prefs.touchLockKeyCode) { state, touchLockKeyCode ->
         state.copy(touchLockKeyCode = touchLockKeyCode)
     }.combine(prefs.touchLockAppFilterMode) { state, mode ->
@@ -156,6 +158,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             KeyBindingTarget.JUMP_TO_FIRST -> prefs.setJumpToFirstKeyCode(keyCode)
             KeyBindingTarget.JUMP_TO_LAST -> prefs.setJumpToLastKeyCode(keyCode)
             KeyBindingTarget.TOUCH_LOCK -> prefs.setTouchLockKeyCode(keyCode)
+            KeyBindingTarget.GESTURE -> prefs.setGestureKeyCode(keyCode)
             KeyBindingTarget.DPAD_UP -> prefs.setDpadUpKeyCode(keyCode)
             KeyBindingTarget.DPAD_DOWN -> prefs.setDpadDownKeyCode(keyCode)
             KeyBindingTarget.DPAD_LEFT -> prefs.setDpadLeftKeyCode(keyCode)

@@ -1,6 +1,8 @@
 package com.dpadwarrior.betterkeynav.accessibility
 
 import com.dpadwarrior.betterkeynav.accessibility.appconfigs.AppAccessibilityConfig
+import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePlan
+import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePoint
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintBounds
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintWindow
 import com.dpadwarrior.betterkeynav.accessibility.scroll.ScrollAction
@@ -68,6 +70,12 @@ interface KeyScreen {
      * with [long]. Returns false if the gesture couldn't be dispatched.
      */
     fun tap(bounds: HintBounds, long: Boolean): Boolean
+
+    /** The part of the screen the gesture grid covers: the active app's window. */
+    fun gestureArea(activeRoot: ScreenNode): HintBounds
+
+    /** Performs [plan] with a real touch. Returns false if it couldn't be dispatched. */
+    fun performGesture(plan: GesturePlan): Boolean
 }
 
 /** Facts about the hardware keyboard. */
@@ -99,6 +107,12 @@ interface LongPressTimer {
 interface HintOverlay {
     fun show(labels: List<Pair<String, HintBounds>>, status: QuickJumpOverlay.Status)
     fun updateStatus(status: QuickJumpOverlay.Status)
+    fun hide()
+}
+
+/** The 3×4 gesture grid over [area], with the finger's path so far and a status banner. */
+interface GestureOverlay {
+    fun show(area: HintBounds, path: List<GesturePoint>, twoFinger: GesturePlan.TwoFinger?, lines: List<String>)
     fun hide()
 }
 
@@ -144,6 +158,9 @@ interface KeySettings {
     /** Apps where a hint's click or long-press is a real touch on the screen instead. */
     val simulatedTapAppFilterMode: AppFilterMode
     val simulatedTapAppList: Set<String>
+
+    /** Opens the gesture grid: hold it and type a path, or tap it and confirm with OK. */
+    val gestureKeyCode: Int?
     val touchLockKeyCode: Int?
     val touchLockAppFilterMode: AppFilterMode
     val touchLockAppList: Set<String>
@@ -172,6 +189,7 @@ class MutableKeySettings(private val capturingKey: () -> Boolean = { false }) : 
     @Volatile override var hintHoldAction = HintHoldAction.LONG_PRESS
     @Volatile override var simulatedTapAppFilterMode = AppFilterMode.ONLY_SELECTED
     @Volatile override var simulatedTapAppList: Set<String> = emptySet()
+    @Volatile override var gestureKeyCode: Int? = null
     @Volatile override var touchLockKeyCode: Int? = null
     @Volatile override var touchLockAppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED
     @Volatile override var touchLockAppList: Set<String> = emptySet()
