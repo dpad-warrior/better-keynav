@@ -43,6 +43,7 @@ class FakeNode(
     private val name: String,
     override var isFocusable: Boolean = false,
     override var isClickable: Boolean = false,
+    override var isLongClickable: Boolean = false,
     override var isEditable: Boolean = false,
     override var className: CharSequence? = "android.view.View",
     override var text: CharSequence? = null,
@@ -60,6 +61,7 @@ class FakeNode(
 
     var focused = false
     var clicks = 0
+    var longClicks = 0
     val scrolls = mutableListOf<ScrollAction>()
 
     init {
@@ -89,6 +91,11 @@ class FakeNode(
     override fun click(): Boolean {
         clicks++
         return true
+    }
+
+    override fun longClick(): Boolean {
+        longClicks++
+        return isLongClickable
     }
 
     override fun scroll(action: ScrollAction): Boolean {
@@ -137,6 +144,15 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
     override fun performGlobalAction(action: Int): Boolean {
         globalActions += action
         return true
+    }
+
+    /** Real touches dispatched: where, and whether long. */
+    val taps = mutableListOf<Pair<HintBounds, Boolean>>()
+    var tapsDispatch = true
+
+    override fun tap(bounds: HintBounds, long: Boolean): Boolean {
+        if (tapsDispatch) taps += bounds to long
+        return tapsDispatch
     }
 }
 
@@ -274,21 +290,22 @@ class FakeTouchBlocker : TouchBlocker {
 }
 
 class FakeTimer : LongPressTimer {
-    private var pending: Runnable? = null
+    private val pending = mutableListOf<Runnable>()
 
     override fun schedule(task: Runnable) {
-        pending = task
+        pending -= task
+        pending += task
     }
 
     override fun cancel(task: Runnable) {
-        if (pending === task) pending = null
+        pending -= task
     }
 
     /** The long-press timeout passes. */
     fun elapse() {
-        val task = pending
-        pending = null
-        task?.run()
+        val tasks = pending.toList()
+        pending.clear()
+        tasks.forEach { it.run() }
     }
 }
 
