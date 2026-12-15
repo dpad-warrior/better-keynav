@@ -187,6 +187,8 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
             settings.clickModifierKeyCode = keyCode
             if (changed) pipeline.onClickModifierRebound()
         } }
+        serviceScope.launch { prefs.hintTapAction.collect { settings.hintTapAction = it } }
+        serviceScope.launch { prefs.hintHoldAction.collect { settings.hintHoldAction = it } }
         serviceScope.launch { prefs.overlayStyle.collect { overlayStyle.set(it) } }
         serviceScope.launch { prefs.touchLockAppFilterMode.collect {
             settings.touchLockAppFilterMode = it

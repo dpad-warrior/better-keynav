@@ -41,6 +41,7 @@ class AccessibilityScreenNode(val node: AccessibilityNodeInfo) : ScreenNode {
     override val isEditable get() = node.isEditable
     override val isFocusable get() = node.isFocusable
     override val isClickable get() = node.isClickable
+    override val isLongClickable get() = node.isLongClickable
     override val isVisibleToUser get() = node.isVisibleToUser
     override val text get() = node.text
     override val textSelectionStart get() = node.textSelectionStart
@@ -57,6 +58,7 @@ class AccessibilityScreenNode(val node: AccessibilityNodeInfo) : ScreenNode {
 
     override fun focus() = node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
     override fun click() = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    override fun longClick() = node.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
     override fun scroll(action: ScrollAction) = node.performAction(action.accessibilityActionId())
     override fun toScrollNode() = node.toScrollNode()
 

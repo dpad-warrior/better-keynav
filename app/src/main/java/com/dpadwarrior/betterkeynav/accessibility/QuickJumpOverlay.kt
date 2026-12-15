@@ -29,21 +29,25 @@ class QuickJumpOverlay(context: Context, style: () -> OverlayStyle) {
     private var isAttached = false
 
     /**
-     * What the status badge at the top says: the mode (switches live to "Click mode" while the
-     * click modifier is held), how to reach the other mode, and page info when there's more than
-     * one page.
+     * What the status badge at the top says: what picking a hint does (switches live while the
+     * click modifier is held), how to reach the other action, and page info when there's more
+     * than one page.
      */
     data class Status(
+        /** Whether picking a hint now clicks (true) or focuses (false). */
         val clickMode: Boolean,
         val modifierName: String?,
         val page: Int,
         val pageCount: Int,
+        /** Whether the click modifier is held, which swaps the tap action. */
+        val modifierHeld: Boolean = false,
     ) {
         val lines: List<String>
             get() = listOfNotNull(
-                if (clickMode) "Click mode" else "Quick Jump",
+                if (clickMode) "Quick Jump: click" else "Quick Jump: focus",
                 listOfNotNull(
-                    modifierName?.takeUnless { clickMode }?.let { "hold $it to click" },
+                    modifierName?.takeUnless { modifierHeld }
+                        ?.let { "hold $it to ${if (clickMode) "focus" else "click"}" },
                     "Page $page of $pageCount  ◄►".takeIf { pageCount > 1 },
                 )
                     // No-break spaces inside each part: on a narrow screen the line wraps

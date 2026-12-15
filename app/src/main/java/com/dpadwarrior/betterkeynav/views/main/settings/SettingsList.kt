@@ -16,6 +16,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
+import com.dpadwarrior.betterkeynav.accessibility.HintAction
+import com.dpadwarrior.betterkeynav.accessibility.HintHoldAction
 import com.dpadwarrior.betterkeynav.accessibility.OverlayColor
 import com.dpadwarrior.betterkeynav.accessibility.OverlayStyle
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
@@ -67,10 +69,36 @@ fun SettingsList(
                     state = state,
                     stops = stops,
                     title = "Click modifier",
-                    description = "Hold while typing a label to click it. Shift works best",
+                    description = "Hold while typing a label to " +
+                        "${if (state.hintTapAction == HintAction.CLICK) "focus" else "click"} it instead. " +
+                        "Shift works best",
                     onEdit = onEdit,
                     dimmed = dimmed
                 )
+            }
+            row {
+                SettingRow(
+                    stop = FocusStop.HINT_TAP_ACTION,
+                    stops = stops,
+                    title = "Tap a label",
+                    description = "What a quick press on a label does",
+                    onClick = { onAction(SettingsAction.SetHintTapAction(state.hintTapAction.opposite)) },
+                    dimmed = dimmed
+                ) {
+                    ValueText(if (state.hintTapAction == HintAction.CLICK) "Click" else "Focus", listOf("Click", "Focus"))
+                }
+            }
+            row {
+                SettingRow(
+                    stop = FocusStop.HINT_HOLD_ACTION,
+                    stops = stops,
+                    title = "Hold a label",
+                    description = "What holding the key on a label does",
+                    onClick = { onAction(SettingsAction.SetHintHoldAction(state.hintHoldAction.next)) },
+                    dimmed = dimmed
+                ) {
+                    ValueText(state.hintHoldAction.label, HintHoldAction.entries.map { it.label })
+                }
             }
         }
 
@@ -250,6 +278,16 @@ private fun ValueText(text: String, allValues: List<String>) {
         )
     }
 }
+
+private val HintHoldAction.label: String
+    get() = when (this) {
+        HintHoldAction.OFF -> "Off"
+        HintHoldAction.LONG_PRESS -> "Long-press"
+        HintHoldAction.OPPOSITE -> "Opposite"
+    }
+
+private val HintHoldAction.next: HintHoldAction
+    get() = HintHoldAction.entries[(ordinal + 1) % HintHoldAction.entries.size]
 
 private val OverlayColor.label: String
     get() = when (this) {

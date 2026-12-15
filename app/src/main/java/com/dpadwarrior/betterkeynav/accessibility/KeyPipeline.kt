@@ -125,6 +125,23 @@ class KeyPipeline(
     // sees half a press - PhoneWindow fires an app's own Back handling on key UP, for example.
     private val quickJumpKeysDown = mutableSetOf<Int>()
 
+    // A hint key that is down while a hold action is set: it isn't acted on until we know whether
+    // it's a tap (its UP comes first) or a hold (the long-press timer fires first). The action a
+    // tap would do is fixed at the DOWN, so letting go of the click modifier before the hint key
+    // doesn't change it. Main thread only.
+    private data class PendingHint(val keyCode: Int, val index: Int, val tapAction: HintAction)
+    private var pendingHint: PendingHint? = null
+    private val hintHoldRunnable = Runnable {
+        val pending = pendingHint ?: return@Runnable
+        pendingHint = null
+        val holdAction = when (settings.hintHoldAction) {
+            HintHoldAction.LONG_PRESS -> HintAction.LONG_CLICK
+            HintHoldAction.OPPOSITE -> pending.tapAction.opposite
+            HintHoldAction.OFF -> pending.tapAction
+        }
+        jumpToQuickJumpHint(pending.index, holdAction)
+    }
+
     // Set when a d-pad DOWN press scrolled the focused element instead of moving focus (see
     // tryScrollWithinFocused): the matching key UP is swallowed too, so the app never sees half
     // a press. Main thread only.
@@ -263,6 +280,7 @@ class KeyPipeline(
         }
         if (held == clickModifierHeld) return
         clickModifierHeld = held
+        // The status shows what a tap does, which the modifier swaps.
         if (quickJumpTargets != null) hintOverlay.updateStatus(quickJumpStatus())
     }
 
@@ -851,6 +869,8 @@ class KeyPipeline(
     }
 
     private fun exitQuickJump() {
+        longPressTimer.cancel(hintHoldRunnable)
+        pendingHint = null
         quickJumpTargets?.forEach { it.node.recycle() }
         val wasOpen = quickJumpTargets != null
         quickJumpTargets = null
@@ -866,11 +886,16 @@ class KeyPipeline(
 
     private fun quickJumpHintLabel(index: Int): String = quickJumpAlphabet[index].toString()
 
+    /** What picking a hint with a tap does right now: the setting, swapped by the modifier. */
+    private fun currentTapAction(): HintAction =
+        if (clickModifierHeld) settings.hintTapAction.opposite else settings.hintTapAction
+
     private fun quickJumpStatus() = QuickJumpOverlay.Status(
-        clickMode = clickModifierHeld,
+        clickMode = currentTapAction() == HintAction.CLICK,
         modifierName = activeClickModifier()?.let { keyboard.keyName(it) },
         page = quickJumpPageIndex + 1,
         pageCount = quickJumpPageCount(),
+        modifierHeld = clickModifierHeld,
     )
 
     private fun showQuickJumpPage() {
@@ -883,7 +908,31 @@ class KeyPipeline(
     }
 
     private fun handleQuickJumpKeyEvent(event: KeyInput) {
+        val pending = pendingHint
+        if (event.action == KeyEvent.ACTION_UP) {
+            // Let go before the long-press timeout: a tap.
+            if (pending != null && event.keyCode == pending.keyCode) {
+                longPressTimer.cancel(hintHoldRunnable)
+                pendingHint = null
+                jumpToQuickJumpHint(pending.index, pending.tapAction)
+            }
+            return
+        }
         if (event.action != KeyEvent.ACTION_DOWN) return
+
+        // Another key goes down while a hint key is held: the hint was a tap, and this key is
+        // swallowed with the session it would have acted in. Back still means cancel.
+        if (pending != null) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                Log.d("BetterKeyNav", "Quick Jump cancelled via back")
+                exitQuickJump()
+                return
+            }
+            longPressTimer.cancel(hintHoldRunnable)
+            pendingHint = null
+            jumpToQuickJumpHint(pending.index, pending.tapAction)
+            return
+        }
 
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             Log.d("BetterKeyNav", "Quick Jump cancelled via back")
@@ -900,7 +949,12 @@ class KeyPipeline(
         // still be acted on instead of the press always cancelling the session.
         val hintIndex = resolveQuickJumpHintIndex(event)
         if (hintIndex != null) {
-            jumpToQuickJumpHint(hintIndex)
+            if (settings.hintHoldAction == HintHoldAction.OFF) {
+                jumpToQuickJumpHint(hintIndex, currentTapAction())
+            } else {
+                pendingHint = PendingHint(event.keyCode, hintIndex, currentTapAction())
+                longPressTimer.schedule(hintHoldRunnable)
+            }
             return
         }
 
@@ -952,12 +1006,10 @@ class KeyPipeline(
 
     private fun Int.toHintChar(): Char? = takeIf { it > 0 }?.toChar()
 
-    private fun jumpToQuickJumpHint(hintIndex: Int) {
+    private fun jumpToQuickJumpHint(hintIndex: Int, action: HintAction) {
         val targets = quickJumpTargets ?: return
         val index = quickJumpPageIndex * quickJumpPageSize + hintIndex
         val target = targets.getOrNull(index)
-        // Decided at the moment of the pick, so pressing/releasing the modifier mid-session works.
-        val action = if (clickModifierHeld) HintAction.CLICK else HintAction.FOCUS
         // System UI targets are logged without hint index or node details - on the bouncer
         // either would reveal which PIN key was pressed.
         if (target?.node?.packageName == SYSTEM_UI_PACKAGE) {
@@ -968,6 +1020,7 @@ class KeyPipeline(
         when (action) {
             HintAction.FOCUS -> target?.node?.let(::focusHintTarget)
             HintAction.CLICK -> target?.node?.click()
+            HintAction.LONG_CLICK -> target?.node?.let(::longClickHintTarget)
         }
 
         // Clicking an input element starts editing it, so go straight to Input Mode (state 2)
@@ -1010,6 +1063,33 @@ class KeyPipeline(
             if (modifierName != null) "Can't focus that - hold $modifierName to click it"
             else "Can't focus that - set a click modifier to click it"
         )
+    }
+
+    /**
+     * Long-presses a hint target. A label often sits on a child of the element that handles the
+     * long press (a message bubble's text, a list row's title), so the nearest long-clickable
+     * ancestor gets it instead. With none, the target is asked anyway: some apps handle the
+     * action without declaring it.
+     */
+    private fun longClickHintTarget(node: ScreenNode) {
+        if (node.isLongClickable) {
+            node.longClick()
+            return
+        }
+        var ancestor = node.parent
+        var depth = 0
+        while (ancestor != null && depth++ < MAX_ANCESTOR_DEPTH) {
+            if (ancestor.isLongClickable) {
+                ancestor.longClick()
+                ancestor.recycle()
+                return
+            }
+            val next = ancestor.parent
+            ancestor.recycle()
+            ancestor = next
+        }
+        ancestor?.recycle()
+        if (!node.longClick()) statusToast.show("Can't long-press that")
     }
 
     private fun findFirstFocusable(node: ScreenNode): ScreenNode? {

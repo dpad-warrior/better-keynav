@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
+import com.dpadwarrior.betterkeynav.accessibility.HintAction
+import com.dpadwarrior.betterkeynav.accessibility.HintHoldAction
 import com.dpadwarrior.betterkeynav.accessibility.OverlayColor
 import com.dpadwarrior.betterkeynav.accessibility.OverlayStyle
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
@@ -35,6 +37,8 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
     // Replaces the old "click_mode_key_code" toggle binding, which is intentionally not migrated:
     // a toggle key (often a letter or STAR) makes a poor held modifier.
     private val CLICK_MODIFIER_KEY_CODE = intPreferencesKey("click_modifier_key_code")
+    private val HINT_TAP_ACTION = stringPreferencesKey("hint_tap_action")
+    private val HINT_HOLD_ACTION = stringPreferencesKey("hint_hold_action")
     private val OVERLAY_COLOR = stringPreferencesKey("overlay_color")
     private val OVERLAY_OPACITY = intPreferencesKey("overlay_opacity")
     private val TOUCH_LOCK_KEY_CODE = intPreferencesKey("touch_lock_key_code")
@@ -95,6 +99,22 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     val clickModifierKeyCode: Flow<Int?> =
         dataStore.data.map { prefs -> prefs[CLICK_MODIFIER_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    // Only focus or click: a long press is a hold action, never what a tap does.
+    val hintTapAction: Flow<HintAction> =
+        dataStore.data.map { prefs ->
+            when (prefs[HINT_TAP_ACTION]) {
+                HintAction.CLICK.name -> HintAction.CLICK
+                else -> HintAction.FOCUS
+            }
+        }
+
+    val hintHoldAction: Flow<HintHoldAction> =
+        dataStore.data.map { prefs ->
+            prefs[HINT_HOLD_ACTION]?.let { stored ->
+                HintHoldAction.entries.firstOrNull { it.name == stored }
+            } ?: HintHoldAction.LONG_PRESS
+        }
 
     val overlayStyle: Flow<OverlayStyle> =
         dataStore.data.map { prefs ->
@@ -182,6 +202,15 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setClickModifierKeyCode(keyCode: Int?) {
         dataStore.edit { prefs -> prefs[CLICK_MODIFIER_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setHintTapAction(action: HintAction) {
+        require(action != HintAction.LONG_CLICK) { "A tap only focuses or clicks" }
+        dataStore.edit { prefs -> prefs[HINT_TAP_ACTION] = action.name }
+    }
+
+    suspend fun setHintHoldAction(action: HintHoldAction) {
+        dataStore.edit { prefs -> prefs[HINT_HOLD_ACTION] = action.name }
     }
 
     suspend fun setOverlayColor(color: OverlayColor) {
