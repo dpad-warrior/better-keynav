@@ -314,6 +314,7 @@ val KeyBindingTarget.stop: FocusStop
         KeyBindingTarget.JUMP_TO_FIRST -> FocusStop.JUMP_TO_FIRST
         KeyBindingTarget.JUMP_TO_LAST -> FocusStop.JUMP_TO_LAST
         KeyBindingTarget.TOUCH_LOCK -> FocusStop.TOUCH_LOCK_KEY
+        KeyBindingTarget.GESTURE -> FocusStop.GESTURE_KEY
         KeyBindingTarget.DPAD_UP -> FocusStop.DPAD_UP
         KeyBindingTarget.DPAD_DOWN -> FocusStop.DPAD_DOWN
         KeyBindingTarget.DPAD_LEFT -> FocusStop.DPAD_LEFT

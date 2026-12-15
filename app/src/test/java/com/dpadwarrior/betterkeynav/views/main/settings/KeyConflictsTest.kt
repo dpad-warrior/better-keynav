@@ -100,4 +100,22 @@ class KeyConflictsTest {
         assertEquals(KeyBindingTarget.entries.toSet(), state.keyBindings.keys)
         assertEquals(KeyBindingTarget.DPAD_DOWN, KeyConflicts.find(state.keyBindings)[KeyBindingTarget.QUICK_JUMP])
     }
+
+    @Test
+    fun `the gesture key clashes with touch lock, which is held too`() {
+        val bindings = mapOf(
+            KeyBindingTarget.GESTURE to android.view.KeyEvent.KEYCODE_CALL,
+            KeyBindingTarget.TOUCH_LOCK to android.view.KeyEvent.KEYCODE_CALL,
+            KeyBindingTarget.QUICK_JUMP to android.view.KeyEvent.KEYCODE_POUND,
+        )
+
+        assertEquals(
+            listOf(KeyBindingTarget.TOUCH_LOCK),
+            KeyConflicts.ownersOf(android.view.KeyEvent.KEYCODE_CALL, bindings, except = KeyBindingTarget.GESTURE),
+        )
+        assertEquals(
+            listOf(KeyBindingTarget.GESTURE),
+            KeyConflicts.ownersOf(android.view.KeyEvent.KEYCODE_CALL, bindings, except = KeyBindingTarget.TOUCH_LOCK),
+        )
+    }
 }

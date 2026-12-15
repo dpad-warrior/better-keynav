@@ -5,6 +5,9 @@ import android.util.Log
 import android.view.KeyEvent
 import com.dpadwarrior.betterkeynav.BuildConfig
 import com.dpadwarrior.betterkeynav.accessibility.appconfigs.AppAccessibilityConfig
+import com.dpadwarrior.betterkeynav.accessibility.gestures.GestureGrid
+import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePlan
+import com.dpadwarrior.betterkeynav.accessibility.gestures.GestureRecorder
 import com.dpadwarrior.betterkeynav.accessibility.hints.ClickModifier
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintAlphabet
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintNodeSource
@@ -14,6 +17,7 @@ import com.dpadwarrior.betterkeynav.accessibility.scroll.ScrollNode
 import com.dpadwarrior.betterkeynav.accessibility.scroll.TallFocusScroll
 import com.dpadwarrior.betterkeynav.accessibility.scroll.TallFocusScrollDecision
 import com.dpadwarrior.betterkeynav.accessibility.scroll.VerticalDirection
+import kotlin.math.abs
 
 /**
  * Decides for each hardware key event whether to consume it, replace it or pass it on, and holds
@@ -32,6 +36,7 @@ class KeyPipeline(
     private val statusToast: StatusToast,
     private val touchBlocker: TouchBlocker,
     private val longPressTimer: LongPressTimer,
+    private val gestureOverlay: GestureOverlay,
 ) {
 
     companion object {
@@ -125,6 +130,43 @@ class KeyPipeline(
     // sees half a press - PhoneWindow fires an app's own Back handling on key UP, for example.
     private val quickJumpKeysDown = mutableSetOf<Int>()
 
+    // A hint key that is down while a hold action is set: it isn't acted on until we know whether
+    // it's a tap (its UP comes first) or a hold (the long-press timer fires first). The action a
+    // tap would do is fixed at the DOWN, so letting go of the click modifier before the hint key
+    // doesn't change it. Main thread only.
+    private data class PendingHint(val keyCode: Int, val index: Int, val tapAction: HintAction)
+    private var pendingHint: PendingHint? = null
+    private val hintHoldRunnable = Runnable {
+        val pending = pendingHint ?: return@Runnable
+        pendingHint = null
+        val holdAction = when (settings.hintHoldAction) {
+            HintHoldAction.LONG_PRESS -> HintAction.LONG_CLICK
+            HintHoldAction.OPPOSITE -> pending.tapAction.opposite
+            HintHoldAction.OFF -> pending.tapAction
+        }
+        jumpToQuickJumpHint(pending.index, holdAction)
+    }
+
+    // Non-null while the gesture grid is open. It's modal like Quick Jump: it owns every key until
+    // the gesture runs or is cancelled. Opened by the gesture key; while that key is held
+    // ([gestureTriggerHeld]) letting go of it runs the gesture, and once it has been let go with
+    // nothing typed the grid stays open until OK or the gesture key confirms. Main thread only.
+    private var gestureRecorder: GestureRecorder? = null
+    private var gestureGrid: GestureGrid? = null
+    private var gestureTriggerHeld = false
+
+    // The grid key last pressed, while it's down: held past the long-press timeout it turns a tap
+    // into a long press, or a swipe into a slow drag.
+    private var gestureHeldKey: Int? = null
+    private val gestureHoldRunnable = Runnable {
+        gestureRecorder?.markLastHeld()
+        refreshGestureOverlay()
+    }
+
+    // Like [quickJumpKeysDown], for keys the gesture grid consumed: their UPs are swallowed even
+    // after it has closed.
+    private val gestureKeysDown = mutableSetOf<Int>()
+
     // Set when a d-pad DOWN press scrolled the focused element instead of moving focus (see
     // tryScrollWithinFocused): the matching key UP is swallowed too, so the app never sees half
     // a press. Main thread only.
@@ -152,7 +194,8 @@ class KeyPipeline(
             return false
         }
 
-        if (handleTouchLockKey(event)) return true
+        // The gesture grid owns every key, the touch lock key included.
+        if (gestureRecorder == null && handleTouchLockKey(event)) return true
 
         return handleKeyEvent(event)
     }
@@ -168,15 +211,20 @@ class KeyPipeline(
     }
 
     fun onAppDisabled() {
+        exitGesture()
         exitQuickJump()
         isInputModeActive = false
         inputModeFromIme = false
-        inputModeBanner.hide()
+        updateInputModeBanner()
         cancelTouchLock()
     }
 
     /** Hint keys must not outlive the screen: the next thing typed may be a lockscreen password. */
     fun onScreenOff() {
+        if (gestureRecorder != null) {
+            Log.d("BetterKeyNav", "Gesture grid closed: screen off")
+            exitGesture()
+        }
         if (quickJumpTargets == null) return
         Log.d("BetterKeyNav", "Quick Jump closed: screen off")
         exitQuickJump()
@@ -195,6 +243,7 @@ class KeyPipeline(
 
     /** Takes down everything the pipeline put on screen. */
     fun destroy() {
+        exitGesture()
         exitQuickJump()
         inputModeBanner.hide()
         longPressTimer.cancel(touchLockLongPressRunnable)
@@ -215,14 +264,23 @@ class KeyPipeline(
             Log.d("BetterKeyNav", "Input mode exited (keyboard closed)")
             isInputModeActive = false
             inputModeFromIme = false
-            inputModeBanner.hide()
+            updateInputModeBanner()
         } else if (!isInputModeActive && imeVisible && !wasImeVisible) {
             Log.d("BetterKeyNav", "Input mode entered (keyboard opened)")
             isInputModeActive = true
             inputModeFromIme = true
-            inputModeBanner.show()
+            updateInputModeBanner()
         }
         wasImeVisible = imeVisible
+    }
+
+    /**
+     * Shows the Input Mode banner while Input Mode is on, except under an open Quick Jump: both
+     * sit at the top of the screen, and the keyboard can open by itself while Quick Jump is up
+     * (an app focusing its text field after a click), which drew one banner over the other.
+     */
+    private fun updateInputModeBanner() {
+        if (isInputModeActive && quickJumpTargets == null) inputModeBanner.show() else inputModeBanner.hide()
     }
 
     /**
@@ -254,6 +312,7 @@ class KeyPipeline(
         }
         if (held == clickModifierHeld) return
         clickModifierHeld = held
+        // The status shows what a tap does, which the modifier swaps.
         if (quickJumpTargets != null) hintOverlay.updateStatus(quickJumpStatus())
     }
 
@@ -405,6 +464,18 @@ class KeyPipeline(
         // session's keys - the click modifier included - are taken from a password.
         closeQuickJumpOverSystemUiTextField()
 
+        if (gestureRecorder != null) {
+            if (isSystemUiTextFieldFocused()) {
+                Log.d("BetterKeyNav", "Gesture grid closed: System UI text field focused")
+                exitGesture()
+            } else {
+                handleGestureKeyEvent(event)
+                return true
+            }
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) gestureKeysDown -= event.keyCode
+        if (event.action == KeyEvent.ACTION_UP && gestureKeysDown.remove(event.keyCode)) return true
+
         // The click modifier (held state already tracked in trackClickModifier). During a hint
         // session its DOWN is consumed - it only switches the mode, never picks a hint or
         // cancels - and so is the matching UP, even after the session ends. Outside a session
@@ -489,7 +560,7 @@ class KeyPipeline(
                 Log.d("BetterKeyNav", "Input mode exited")
                 isInputModeActive = false
                 inputModeFromIme = false
-                inputModeBanner.hide()
+                updateInputModeBanner()
             }
 
             // Handled on both DOWN and UP: often the field isn't directly D-pad-focusable and
@@ -510,7 +581,7 @@ class KeyPipeline(
                     // Move real (editing) focus into the field and open the IME if there is one.
                     inputFocusedNode?.focus()
                     inputFocusedNode?.click()
-                    inputModeBanner.show()
+                    updateInputModeBanner()
                     inputFocusedNode?.recycle()
                     rootNode.recycle()
                     return true
@@ -623,6 +694,15 @@ class KeyPipeline(
 
                 // Toggle Quick Jump: labels every focusable/clickable element on screen so the
                 // user can type its label to focus it - or click it, with the click modifier held.
+                // Open the gesture grid. Never over System UI: a path drawn there could trace the
+                // lockscreen pattern or pull the shade.
+                val gestureKey = settings.gestureKeyCode
+                if (!isSystemUi && gestureKey != null && event.keyCode == gestureKey) {
+                    enterGesture(rootNode, event)
+                    rootNode.recycle()
+                    return true
+                }
+
                 val quickJumpKey = settings.quickJumpKeyCode
                 if (quickJumpKey != null && event.keyCode == quickJumpKey) {
                     // rootNode isn't recycled: it may itself be one of the held hint targets.
@@ -778,6 +858,8 @@ class KeyPipeline(
 
     private fun enterQuickJump(rootNode: ScreenNode, triggerEvent: KeyInput) {
         val alphabet = buildHintAlphabet(triggerEvent)
+        // The trigger's DOWN is consumed even when no session opens, so its UP must be too.
+        quickJumpKeysDown += triggerEvent.keyCode
         if (alphabet.isEmpty()) {
             statusToast.show("No hint keys left - they're all remapped to the D-pad")
             rootNode.recycle()
@@ -792,12 +874,17 @@ class KeyPipeline(
         val rowBucketPx = (32 * screen.density).toInt().coerceAtLeast(1)
         val targets = HintTargetCollector(ScreenNodeHintSource, rowBucketPx)
             .collect(screen.hintWindows(rootNode), includeClickable = true)
-        if (targets.isEmpty()) return
+        if (targets.isEmpty()) {
+            // The key is consumed either way, so say why nothing appeared.
+            statusToast.show("Nothing to jump to on this screen")
+            rootNode.recycle()
+            return
+        }
 
         quickJumpAlphabet = alphabet
         quickJumpTargets = targets
         quickJumpPageIndex = 0
-        quickJumpKeysDown += triggerEvent.keyCode
+        updateInputModeBanner()
         showQuickJumpPage()
         Log.d("BetterKeyNav", "Quick Jump entered with ${targets.size} targets over ${quickJumpPageCount()} page(s)")
     }
@@ -835,10 +922,14 @@ class KeyPipeline(
     }
 
     private fun exitQuickJump() {
+        longPressTimer.cancel(hintHoldRunnable)
+        pendingHint = null
         quickJumpTargets?.forEach { it.node.recycle() }
+        val wasOpen = quickJumpTargets != null
         quickJumpTargets = null
         quickJumpPageIndex = 0
         hintOverlay.hide()
+        if (wasOpen) updateInputModeBanner()
     }
 
     private fun quickJumpPageCount(): Int {
@@ -848,11 +939,16 @@ class KeyPipeline(
 
     private fun quickJumpHintLabel(index: Int): String = quickJumpAlphabet[index].toString()
 
+    /** What picking a hint with a tap does right now: the setting, swapped by the modifier. */
+    private fun currentTapAction(): HintAction =
+        if (clickModifierHeld) settings.hintTapAction.opposite else settings.hintTapAction
+
     private fun quickJumpStatus() = QuickJumpOverlay.Status(
-        clickMode = clickModifierHeld,
+        clickMode = currentTapAction() == HintAction.CLICK,
         modifierName = activeClickModifier()?.let { keyboard.keyName(it) },
         page = quickJumpPageIndex + 1,
         pageCount = quickJumpPageCount(),
+        modifierHeld = clickModifierHeld,
     )
 
     private fun showQuickJumpPage() {
@@ -865,7 +961,31 @@ class KeyPipeline(
     }
 
     private fun handleQuickJumpKeyEvent(event: KeyInput) {
+        val pending = pendingHint
+        if (event.action == KeyEvent.ACTION_UP) {
+            // Let go before the long-press timeout: a tap.
+            if (pending != null && event.keyCode == pending.keyCode) {
+                longPressTimer.cancel(hintHoldRunnable)
+                pendingHint = null
+                jumpToQuickJumpHint(pending.index, pending.tapAction)
+            }
+            return
+        }
         if (event.action != KeyEvent.ACTION_DOWN) return
+
+        // Another key goes down while a hint key is held: the hint was a tap, and this key is
+        // swallowed with the session it would have acted in. Back still means cancel.
+        if (pending != null) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                Log.d("BetterKeyNav", "Quick Jump cancelled via back")
+                exitQuickJump()
+                return
+            }
+            longPressTimer.cancel(hintHoldRunnable)
+            pendingHint = null
+            jumpToQuickJumpHint(pending.index, pending.tapAction)
+            return
+        }
 
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             Log.d("BetterKeyNav", "Quick Jump cancelled via back")
@@ -882,7 +1002,12 @@ class KeyPipeline(
         // still be acted on instead of the press always cancelling the session.
         val hintIndex = resolveQuickJumpHintIndex(event)
         if (hintIndex != null) {
-            jumpToQuickJumpHint(hintIndex)
+            if (settings.hintHoldAction == HintHoldAction.OFF) {
+                jumpToQuickJumpHint(hintIndex, currentTapAction())
+            } else {
+                pendingHint = PendingHint(event.keyCode, hintIndex, currentTapAction())
+                longPressTimer.schedule(hintHoldRunnable)
+            }
             return
         }
 
@@ -934,12 +1059,10 @@ class KeyPipeline(
 
     private fun Int.toHintChar(): Char? = takeIf { it > 0 }?.toChar()
 
-    private fun jumpToQuickJumpHint(hintIndex: Int) {
+    private fun jumpToQuickJumpHint(hintIndex: Int, action: HintAction) {
         val targets = quickJumpTargets ?: return
         val index = quickJumpPageIndex * quickJumpPageSize + hintIndex
         val target = targets.getOrNull(index)
-        // Decided at the moment of the pick, so pressing/releasing the modifier mid-session works.
-        val action = if (clickModifierHeld) HintAction.CLICK else HintAction.FOCUS
         // System UI targets are logged without hint index or node details - on the bouncer
         // either would reveal which PIN key was pressed.
         if (target?.node?.packageName == SYSTEM_UI_PACKAGE) {
@@ -949,7 +1072,8 @@ class KeyPipeline(
         }
         when (action) {
             HintAction.FOCUS -> target?.node?.let(::focusHintTarget)
-            HintAction.CLICK -> target?.node?.click()
+            HintAction.CLICK -> target?.let { if (!simulateTap(it, long = false)) it.node.click() }
+            HintAction.LONG_CLICK -> target?.let { if (!simulateTap(it, long = true)) longClickHintTarget(it.node) }
         }
 
         // Clicking an input element starts editing it, so go straight to Input Mode (state 2)
@@ -960,7 +1084,7 @@ class KeyPipeline(
             target.node.focus()
             isInputModeActive = true
             inputModeFromIme = false
-            inputModeBanner.show()
+            updateInputModeBanner()
         }
         exitQuickJump()
     }
@@ -993,6 +1117,206 @@ class KeyPipeline(
             else "Can't focus that - set a click modifier to click it"
         )
     }
+
+    /**
+     * In the apps the user picked, clicks and long-presses a hint target with a real touch at its
+     * center instead of an accessibility action, for apps that ignore those (Telegram, some
+     * games and custom views). Returns false when it didn't touch, so the caller falls back to
+     * the accessibility action.
+     *
+     * Never in System UI: a touch there could land on a PIN pad key next to the labeled one.
+     * Never while Touch Lock blocks the screen, which would swallow it or be bypassed by it.
+     */
+    private fun simulateTap(target: HintTarget<ScreenNode>, long: Boolean): Boolean {
+        val packageName = target.node.packageName?.toString() ?: return false
+        if (packageName == SYSTEM_UI_PACKAGE) return false
+        val inList = packageName in settings.simulatedTapAppList
+        val applies = when (settings.simulatedTapAppFilterMode) {
+            AppFilterMode.ALL_EXCEPT_SELECTED -> !inList
+            AppFilterMode.ONLY_SELECTED -> inList
+        }
+        if (!applies) return false
+        if (touchBlockingActive) {
+            Log.d("BetterKeyNav", "Simulated tap skipped: touch lock is on")
+            return false
+        }
+        val dispatched = screen.tap(target.bounds, long)
+        Log.d("BetterKeyNav", "Simulated ${if (long) "long press" else "tap"} dispatched: $dispatched")
+        return dispatched
+    }
+
+    /**
+     * Long-presses a hint target. A label often sits on a child of the element that handles the
+     * long press (a message bubble's text, a list row's title), so the nearest long-clickable
+     * ancestor gets it instead. With none, the target is asked anyway: some apps handle the
+     * action without declaring it.
+     */
+    private fun longClickHintTarget(node: ScreenNode) {
+        if (node.isLongClickable) {
+            node.longClick()
+            return
+        }
+        var ancestor = node.parent
+        var depth = 0
+        while (ancestor != null && depth++ < MAX_ANCESTOR_DEPTH) {
+            if (ancestor.isLongClickable) {
+                ancestor.longClick()
+                ancestor.recycle()
+                return
+            }
+            val next = ancestor.parent
+            ancestor.recycle()
+            ancestor = next
+        }
+        ancestor?.recycle()
+        if (!node.longClick()) statusToast.show("Can't long-press that")
+    }
+
+    private fun enterGesture(rootNode: ScreenNode, triggerEvent: KeyInput) {
+        gestureKeysDown += triggerEvent.keyCode
+        if (touchBlockingActive) {
+            statusToast.show("Gestures are off while touch is locked")
+            return
+        }
+        gestureGrid = GestureGrid(screen.gestureArea(rootNode))
+        gestureRecorder = GestureRecorder()
+        gestureTriggerHeld = true
+        refreshGestureOverlay()
+        Log.d("BetterKeyNav", "Gesture grid opened")
+    }
+
+    private fun exitGesture() {
+        longPressTimer.cancel(gestureHoldRunnable)
+        gestureHeldKey = null
+        gestureRecorder = null
+        gestureGrid = null
+        gestureTriggerHeld = false
+        gestureOverlay.hide()
+    }
+
+    private fun handleGestureKeyEvent(event: KeyInput) {
+        val recorder = gestureRecorder ?: return
+        val trigger = settings.gestureKeyCode
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> gestureKeysDown += event.keyCode
+            KeyEvent.ACTION_UP -> gestureKeysDown -= event.keyCode
+        }
+
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (event.keyCode == gestureHeldKey) {
+                longPressTimer.cancel(gestureHoldRunnable)
+                gestureHeldKey = null
+            }
+            if (event.keyCode == trigger && gestureTriggerHeld) {
+                gestureTriggerHeld = false
+                // Let go with nothing typed: the grid stays open for typing at leisure.
+                if (recorder.isEmpty) refreshGestureOverlay() else runGesture()
+            }
+            return
+        }
+        if (event.action != KeyEvent.ACTION_DOWN) return
+
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            Log.d("BetterKeyNav", "Gesture grid cancelled via back")
+            exitGesture()
+            return
+        }
+        // The gesture key comes first, even when it's a grid key itself (# or *): it confirms.
+        if (event.keyCode == trigger || isConfirmKey(event.keyCode)) {
+            runGesture()
+            return
+        }
+        val cell = gestureCellFor(event)
+        if (cell != null) {
+            recorder.addCell(cell)
+            longPressTimer.cancel(gestureHoldRunnable)
+            gestureHeldKey = event.keyCode
+            longPressTimer.schedule(gestureHoldRunnable)
+            refreshGestureOverlay()
+            return
+        }
+        // Up and down zoom in and out; right and left twirl clockwise and counterclockwise.
+        val keyCode = event.keyCode
+        when {
+            keyCode == KeyEvent.KEYCODE_DPAD_UP || isRemappedDpadKey(keyCode, settings.dpadUpKeyCode) ->
+                recorder.addZoom(zoomIn = true)
+            keyCode == KeyEvent.KEYCODE_DPAD_DOWN || isRemappedDpadKey(keyCode, settings.dpadDownKeyCode) ->
+                recorder.addZoom(zoomIn = false)
+            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || isRemappedDpadKey(keyCode, settings.dpadRightKeyCode) ->
+                recorder.addTurn(clockwise = true)
+            keyCode == KeyEvent.KEYCODE_DPAD_LEFT || isRemappedDpadKey(keyCode, settings.dpadLeftKeyCode) ->
+                recorder.addTurn(clockwise = false)
+            else -> return
+        }
+        refreshGestureOverlay()
+    }
+
+    private fun isConfirmKey(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+            keyCode == KeyEvent.KEYCODE_ENTER ||
+            keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+            isRemappedDpadKey(keyCode, settings.dpadSelectKeyCode)
+
+    /**
+     * The grid key a press types: by the character it types first (so an Alt-chord number row on
+     * a QWERTY keyboard works), then by key code. A digit wins over a d-pad remap of the same key.
+     */
+    private fun gestureCellFor(event: KeyInput): Char? {
+        event.unicodeChar.toHintChar()?.takeIf { it in GestureGrid.KEYS }?.let { return it }
+        return when (event.keyCode) {
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> '0' + (event.keyCode - KeyEvent.KEYCODE_0)
+            in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> '0' + (event.keyCode - KeyEvent.KEYCODE_NUMPAD_0)
+            KeyEvent.KEYCODE_STAR, KeyEvent.KEYCODE_NUMPAD_MULTIPLY -> '*'
+            KeyEvent.KEYCODE_POUND -> '#'
+            else -> null
+        }
+    }
+
+    /** Arrows move the finger, with real or remapped d-pad keys. */
+    /** "Zoom in", "Zoom out ×2"... for a count of presses one way or the other; null for none. */
+    private fun stepsName(count: Int, positive: String, negative: String): String? = when {
+        count == 0 -> null
+        else -> (if (count > 0) positive else negative) + if (abs(count) > 1) " ×${abs(count)}" else ""
+    }
+
+    private fun runGesture() {
+        val plan = gestureGrid?.let { grid -> gestureRecorder?.plan(grid) }
+        // The grid comes down first: it lets touches through, but shouldn't be on screen.
+        exitGesture()
+        if (plan == null) return
+        if (touchBlockingActive) {
+            statusToast.show("Gestures are off while touch is locked")
+            return
+        }
+        val performed = screen.performGesture(plan)
+        Log.d("BetterKeyNav", "Gesture ${plan.name} performed: $performed")
+    }
+
+    private fun refreshGestureOverlay() {
+        val grid = gestureGrid ?: return
+        val recorder = gestureRecorder ?: return
+        val keyName = settings.gestureKeyCode?.let { keyboard.keyName(it) } ?: "the gesture key"
+        val plan = recorder.plan(grid)
+        val title = plan?.let { "Gesture: ${it.name.lowercase()}" } ?: "Gesture grid"
+        val detail = if (gestureTriggerHeld) "release $keyName to run  ·  Back cancels"
+            else "OK or $keyName to run  ·  Back cancels"
+        val twoFinger = plan as? GesturePlan.TwoFinger
+        // Two fingers draw their own paths instead of the one that led to their center.
+        val path = if (twoFinger != null) emptyList() else recorder.points(grid)
+        gestureOverlay.show(grid.area, path, twoFinger, listOf(title, detail))
+    }
+
+    private val GesturePlan.name: String
+        get() = when (this) {
+            is GesturePlan.Tap -> "Tap"
+            is GesturePlan.LongPress -> "Long press"
+            is GesturePlan.DoubleTap -> "Double tap"
+            is GesturePlan.Swipe -> if (slow) "Drag" else "Swipe"
+            is GesturePlan.TwoFinger -> listOfNotNull(
+                stepsName(zoom, "Zoom in", "Zoom out"),
+                stepsName(turn, "Twirl right", "Twirl left"),
+            ).joinToString(" + ")
+        }
 
     private fun findFirstFocusable(node: ScreenNode): ScreenNode? {
         if (node.isFocusable) return node
