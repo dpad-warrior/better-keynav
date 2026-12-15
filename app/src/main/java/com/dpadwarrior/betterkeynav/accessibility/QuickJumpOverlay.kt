@@ -22,10 +22,10 @@ import com.dpadwarrior.betterkeynav.accessibility.hints.HintBadgeLayout
  * view), this is a single full-screen overlay window whose view draws every badge in one
  * [Canvas] pass.
  */
-class QuickJumpOverlay(context: Context) {
+class QuickJumpOverlay(context: Context, style: () -> OverlayStyle) {
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private val overlayView = QuickJumpOverlayView(context)
+    private val overlayView = QuickJumpOverlayView(context, style)
     private var isAttached = false
 
     /**
@@ -103,7 +103,7 @@ class QuickJumpOverlay(context: Context) {
     }
 }
 
-private class QuickJumpOverlayView(context: Context) : View(context) {
+private class QuickJumpOverlayView(context: Context, private val style: () -> OverlayStyle) : View(context) {
 
     var labels: List<Pair<String, Rect>> = emptyList()
         set(value) {
@@ -140,7 +140,8 @@ private class QuickJumpOverlayView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val fill = resolveOverlayLabelColor(context)
+        // Read on every draw, so a change in settings shows the next time Quick Jump opens.
+        val fill = style().fillColor(context)
         badgePaint.color = fill
         val badgeHeight = textPaint.textSize + paddingVertical * 2
         val wanted = labels.map { (text, bounds) ->

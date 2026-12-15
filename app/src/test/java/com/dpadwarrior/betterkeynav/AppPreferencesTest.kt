@@ -2,6 +2,8 @@ package com.dpadwarrior.betterkeynav
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
+import com.dpadwarrior.betterkeynav.accessibility.OverlayColor
+import com.dpadwarrior.betterkeynav.accessibility.OverlayStyle
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -51,5 +53,15 @@ class AppPreferencesTest {
 
         preferences.setQuickJumpKeyCode(null)
         assertNull(preferences.quickJumpKeyCode.first())
+    }
+
+    @Test
+    fun `overlay look defaults to the theme color, solid, and is saved`() = runBlocking {
+        assertEquals(OverlayStyle(OverlayColor.THEME, 100), preferences.overlayStyle.first())
+
+        preferences.setOverlayColor(OverlayColor.RED)
+        preferences.setOverlayOpacity(5)
+
+        assertEquals(OverlayStyle(OverlayColor.RED, OverlayStyle.MIN_OPACITY), preferences.overlayStyle.first())
     }
 }

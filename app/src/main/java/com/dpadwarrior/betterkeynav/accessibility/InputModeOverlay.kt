@@ -17,10 +17,10 @@ import android.view.WindowManager
  * It stays up for the whole session, often over the very field being typed into, so it only
  * spells out the details for a few seconds and then shrinks to a small "Input mode" pill.
  */
-class InputModeOverlay(context: Context) {
+class InputModeOverlay(context: Context, style: () -> OverlayStyle) {
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private val overlayView = InputModeOverlayView(context)
+    private val overlayView = InputModeOverlayView(context, style)
     private var isAttached = false
 
     private val collapseRunnable = Runnable { overlayView.expanded = false }
@@ -69,7 +69,7 @@ class InputModeOverlay(context: Context) {
     }
 }
 
-private class InputModeOverlayView(context: Context) : View(context) {
+private class InputModeOverlayView(context: Context, private val style: () -> OverlayStyle) : View(context) {
 
     private val banner = OverlayBanner(context)
 
@@ -81,7 +81,7 @@ private class InputModeOverlayView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val fill = resolveOverlayLabelColor(context)
+        val fill = style().fillColor(context)
         if (expanded) {
             banner.draw(canvas, width, listOf("Input mode", "Keys type normally  ·  Back to exit"), fill)
         } else {
