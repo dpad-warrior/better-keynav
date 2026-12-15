@@ -171,7 +171,7 @@ class KeyPipeline(
         exitQuickJump()
         isInputModeActive = false
         inputModeFromIme = false
-        inputModeBanner.hide()
+        updateInputModeBanner()
         cancelTouchLock()
     }
 
@@ -215,14 +215,23 @@ class KeyPipeline(
             Log.d("BetterKeyNav", "Input mode exited (keyboard closed)")
             isInputModeActive = false
             inputModeFromIme = false
-            inputModeBanner.hide()
+            updateInputModeBanner()
         } else if (!isInputModeActive && imeVisible && !wasImeVisible) {
             Log.d("BetterKeyNav", "Input mode entered (keyboard opened)")
             isInputModeActive = true
             inputModeFromIme = true
-            inputModeBanner.show()
+            updateInputModeBanner()
         }
         wasImeVisible = imeVisible
+    }
+
+    /**
+     * Shows the Input Mode banner while Input Mode is on, except under an open Quick Jump: both
+     * sit at the top of the screen, and the keyboard can open by itself while Quick Jump is up
+     * (an app focusing its text field after a click), which drew one banner over the other.
+     */
+    private fun updateInputModeBanner() {
+        if (isInputModeActive && quickJumpTargets == null) inputModeBanner.show() else inputModeBanner.hide()
     }
 
     /**
@@ -489,7 +498,7 @@ class KeyPipeline(
                 Log.d("BetterKeyNav", "Input mode exited")
                 isInputModeActive = false
                 inputModeFromIme = false
-                inputModeBanner.hide()
+                updateInputModeBanner()
             }
 
             // Handled on both DOWN and UP: often the field isn't directly D-pad-focusable and
@@ -510,7 +519,7 @@ class KeyPipeline(
                     // Move real (editing) focus into the field and open the IME if there is one.
                     inputFocusedNode?.focus()
                     inputFocusedNode?.click()
-                    inputModeBanner.show()
+                    updateInputModeBanner()
                     inputFocusedNode?.recycle()
                     rootNode.recycle()
                     return true
@@ -778,6 +787,8 @@ class KeyPipeline(
 
     private fun enterQuickJump(rootNode: ScreenNode, triggerEvent: KeyInput) {
         val alphabet = buildHintAlphabet(triggerEvent)
+        // The trigger's DOWN is consumed even when no session opens, so its UP must be too.
+        quickJumpKeysDown += triggerEvent.keyCode
         if (alphabet.isEmpty()) {
             statusToast.show("No hint keys left - they're all remapped to the D-pad")
             rootNode.recycle()
@@ -792,12 +803,17 @@ class KeyPipeline(
         val rowBucketPx = (32 * screen.density).toInt().coerceAtLeast(1)
         val targets = HintTargetCollector(ScreenNodeHintSource, rowBucketPx)
             .collect(screen.hintWindows(rootNode), includeClickable = true)
-        if (targets.isEmpty()) return
+        if (targets.isEmpty()) {
+            // The key is consumed either way, so say why nothing appeared.
+            statusToast.show("Nothing to jump to on this screen")
+            rootNode.recycle()
+            return
+        }
 
         quickJumpAlphabet = alphabet
         quickJumpTargets = targets
         quickJumpPageIndex = 0
-        quickJumpKeysDown += triggerEvent.keyCode
+        updateInputModeBanner()
         showQuickJumpPage()
         Log.d("BetterKeyNav", "Quick Jump entered with ${targets.size} targets over ${quickJumpPageCount()} page(s)")
     }
@@ -836,9 +852,11 @@ class KeyPipeline(
 
     private fun exitQuickJump() {
         quickJumpTargets?.forEach { it.node.recycle() }
+        val wasOpen = quickJumpTargets != null
         quickJumpTargets = null
         quickJumpPageIndex = 0
         hintOverlay.hide()
+        if (wasOpen) updateInputModeBanner()
     }
 
     private fun quickJumpPageCount(): Int {
@@ -960,7 +978,7 @@ class KeyPipeline(
             target.node.focus()
             isInputModeActive = true
             inputModeFromIme = false
-            inputModeBanner.show()
+            updateInputModeBanner()
         }
         exitQuickJump()
     }
