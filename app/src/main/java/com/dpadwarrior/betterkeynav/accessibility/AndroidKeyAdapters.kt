@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
 import android.view.KeyCharacterMap
@@ -305,4 +306,24 @@ class ServiceTouchBlocker(private val service: AccessibilityService) : TouchBloc
 
     override fun showShield() = shield.show()
     override fun hideShield() = shield.hide()
+}
+
+/** [HighlightNode] over a framework node. */
+class AccessibilityHighlightNode(private val node: AccessibilityNodeInfo) : HighlightNode {
+    override val isFocused get() = node.isFocused
+    override val isVisible get() = node.isVisibleToUser
+    override val bounds get() = Rect().also(node::getBoundsInScreen).toHintBounds()
+    override fun refresh() = node.refresh()
+    override fun recycle() = node.recycle()
+}
+
+class MainLooperHighlightScheduler : FocusHighlightTracker.Scheduler {
+    private val handler = Handler(Looper.getMainLooper())
+
+    override fun schedule(delayMs: Long, block: () -> Unit) {
+        handler.postDelayed(block, delayMs)
+    }
+
+    override fun cancel() = handler.removeCallbacksAndMessages(null)
+    override fun now() = SystemClock.uptimeMillis()
 }

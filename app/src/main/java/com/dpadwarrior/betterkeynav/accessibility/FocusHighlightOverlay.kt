@@ -18,11 +18,15 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.ColorUtils
 
 /**
  * Draws a border around the currently dpad-focused view, using an accessibility overlay
  * window. Some OEM skins suppress the platform's own focus ring, so this gives a visible
  * focus indicator regardless of skin/theme.
+ *
+ * The window covers the whole screen and only the border drawn in it moves. A window the size of
+ * the border would have to be moved instead, and Android animates that, so it trails the focus.
  */
 class FocusHighlightOverlay(context: Context) {
 
@@ -36,17 +40,13 @@ class FocusHighlightOverlay(context: Context) {
             return
         }
 
-        val params = buildLayoutParams(bounds)
+        overlayView.target = Rect(bounds)
+        if (isAttached) return
         try {
-            if (!isAttached) {
-                windowManager.addView(overlayView, params)
-                isAttached = true
-            } else {
-                windowManager.updateViewLayout(overlayView, params)
-            }
+            windowManager.addView(overlayView, buildLayoutParams())
+            isAttached = true
         } catch (e: WindowManager.BadTokenException) {
             Log.w("BetterKeyNav", "Failed to show focus highlight overlay", e)
-            isAttached = false
         }
     }
 
@@ -61,9 +61,9 @@ class FocusHighlightOverlay(context: Context) {
         }
     }
 
-    private fun buildLayoutParams(bounds: Rect) = WindowManager.LayoutParams(
-        bounds.width(),
-        bounds.height(),
+    private fun buildLayoutParams() = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.MATCH_PARENT,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -71,10 +71,8 @@ class FocusHighlightOverlay(context: Context) {
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.START
-        x = bounds.left
-        y = bounds.top
-        // bounds comes from getBoundsInScreen(), which includes the cutout area. Without this,
-        // the window avoids the cutout on devices that have one, shifting it relative to bounds.
+        // The target comes from getBoundsInScreen(), which includes the cutout area. Without
+        // this, the window avoids the cutout on devices that have one.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
@@ -113,33 +111,51 @@ internal fun resolveOverlayLabelColor(context: Context): Int {
 
 private class FocusHighlightView(context: Context) : View(context) {
 
+    /** The focused item, in screen coordinates. */
+    var target = Rect()
+        set(value) {
+            if (value == field) return
+            field = value
+            invalidate()
+        }
+
     private val density = context.resources.displayMetrics.density
 
     // M3 shape scale's "small" corner radius (ShapeDefaults.Small).
     private val cornerRadius = 8f * density
 
-    // A translucent scrim drawn wider, underneath the accent border, so the highlight stays
-    // visible regardless of what color the underlying app content happens to be - this overlay
-    // draws atop arbitrary third-party app content, unlike a normal M3 component's own surface.
-    private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 4f * density
-        color = Color.argb(140, 0, 0, 0)
-    }
-
-    // M3's focused-border convention (e.g. OutlinedTextField's focused indicator): a 2dp
-    // colorScheme.primary stroke, flush with the target's bounds (0dp inset).
+    // A 2dp stroke in the theme's primary color, see-through so it marks the item without
+    // shouting: on a monochrome theme the primary is plain black.
+    private val primary = resolveFocusPrimaryColor(context)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2f * density
-        color = resolveFocusPrimaryColor(context)
+        color = ColorUtils.setAlphaComponent(primary, 115)
     }
+
+    // A fainter, wider stroke underneath in the opposite tone. It hardly shows where the border
+    // stands out by itself, and carries it where the app is the border's own color.
+    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 4f * density
+        color = if (ColorUtils.calculateLuminance(primary) < 0.5) {
+            Color.argb(90, 255, 255, 255)
+        } else {
+            Color.argb(90, 0, 0, 0)
+        }
+    }
+
+    private val rect = RectF()
+    private val origin = IntArray(2)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val inset = scrimPaint.strokeWidth / 2f
-        val rect = RectF(inset, inset, width - inset, height - inset)
-        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, scrimPaint)
+        getLocationOnScreen(origin)
+        rect.set(target)
+        rect.offset(-origin[0].toFloat(), -origin[1].toFloat())
+        val inset = haloPaint.strokeWidth / 2f
+        rect.inset(inset, inset)
+        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, haloPaint)
         canvas.drawRoundRect(rect, cornerRadius, cornerRadius, borderPaint)
     }
 }

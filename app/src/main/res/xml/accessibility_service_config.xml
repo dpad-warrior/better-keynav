@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- isAccessibilityTool: BetterKeyNav is never distributed on Google Play. Android 16 hides
      accessibilityDataSensitive / filterTouchesWhenObscured views (e.g. the runtime permission
-     dialog's buttons) from services that aren't accessibility tools. -->
+     dialog's buttons) from services that aren't accessibility tools.
+     notificationTimeout: 0, since any wait delays the focus highlight by that much on every move.
+     Only the event types the service handles are listed; content changes, the frequent ones, are
+     looked at a few times a second at most. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:description="@string/accessibility_service_description"
     android:summary="@string/accessibility_service_summary"
-    android:accessibilityEventTypes="typeAllMask"
+    android:accessibilityEventTypes="typeViewFocused|typeViewClicked|typeViewScrolled|typeWindowsChanged|typeWindowStateChanged|typeWindowContentChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="true"
-    android:notificationTimeout="100"
+    android:notificationTimeout="0"
     android:canRequestFilterKeyEvents="true"
     android:canPerformGestures="true"
     android:isAccessibilityTool="true"

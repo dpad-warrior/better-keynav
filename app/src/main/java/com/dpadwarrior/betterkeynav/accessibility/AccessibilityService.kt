@@ -102,38 +102,57 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
             // already fired, leaving the overlay's cached bounds stale mid-scroll. Resync it
             // to wherever the focused node actually is now.
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
-                refreshFocusHighlight()
+                focusHighlightTracker.onScrolled()
             }
             // The on-screen keyboard opening/closing is a window change, not a key or focus
             // event - handle it here so Input Mode's banner appears the moment a screen that
             // auto-focuses its text field pops the keyboard, without waiting for a keystroke.
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
                 pipeline.onWindowsChanged()
+                focusHighlightTracker.onWindowsChanged()
             }
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 pipeline.onWindowStateChanged()
+                focusHighlightTracker.onWindowsChanged()
+            }
+            // The only sign some screens give of the focus having moved or gone.
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                focusHighlightTracker.onContentChanged()
             }
         }
     }
 
-    private fun refreshFocusHighlight() {
-        rootInActiveWindow?.let { rootNode ->
-            rootNode.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { focusedNode ->
-                updateFocusHighlight(focusedNode)
-                focusedNode.recycle()
-            }
-            rootNode.recycle()
+    private val focusHighlightTracker by lazy {
+        FocusHighlightTracker(
+            show = { focusHighlightOverlay.show(Rect(it.left, it.top, it.right, it.bottom)) },
+            hide = { focusHighlightOverlay.hide() },
+            findFocus = ::findHighlightableFocus,
+            scheduler = MainLooperHighlightScheduler(),
+        )
+    }
+
+    private fun canHighlight(packageName: CharSequence?): Boolean =
+        settings.appEnabled && focusHighlightEnabled.get() && isFocusHighlightAllowedFor(packageName)
+
+    private fun findHighlightableFocus(): HighlightNode? {
+        if (!settings.appEnabled || !focusHighlightEnabled.get()) return null
+        val rootNode = rootInActiveWindow ?: return null
+        val focusedNode = rootNode.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        rootNode.recycle()
+        if (focusedNode == null) return null
+        if (!canHighlight(focusedNode.packageName)) {
+            focusedNode.recycle()
+            return null
         }
+        return AccessibilityHighlightNode(focusedNode)
     }
 
     private fun updateFocusHighlight(source: AccessibilityNodeInfo) {
-        if (!settings.appEnabled || !focusHighlightEnabled.get() || !isFocusHighlightAllowedFor(source.packageName)) {
-            focusHighlightOverlay.hide()
-            return
+        if (canHighlight(source.packageName)) {
+            focusHighlightTracker.onFocused(AccessibilityHighlightNode(AccessibilityNodeInfo.obtain(source)))
+        } else {
+            focusHighlightTracker.clear()
         }
-        val bounds = Rect()
-        source.getBoundsInScreen(bounds)
-        focusHighlightOverlay.show(bounds)
     }
 
     private fun isFocusHighlightAllowedFor(packageName: CharSequence?): Boolean {
@@ -167,13 +186,13 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
         serviceScope.launch { prefs.isAppEnabled.collect { enabled ->
             settings.appEnabled = enabled
             if (!enabled) {
-                focusHighlightOverlay.hide()
+                focusHighlightTracker.clear()
                 pipeline.onAppDisabled()
             }
         } }
         serviceScope.launch { prefs.isFocusHighlightEnabled.collect { enabled ->
             focusHighlightEnabled.set(enabled)
-            if (!enabled) focusHighlightOverlay.hide()
+            if (!enabled) focusHighlightTracker.clear()
         } }
         serviceScope.launch { prefs.focusHighlightAppFilterMode.collect { focusHighlightAppFilterMode.set(it) } }
         serviceScope.launch { prefs.focusHighlightAppList.collect { focusHighlightAppList.set(it) } }
@@ -222,7 +241,7 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         super.onDestroy()
         if (isScreenOffReceiverRegistered) unregisterReceiver(screenOffReceiver)
-        focusHighlightOverlay.hide()
+        focusHighlightTracker.clear()
         pipeline.destroy()
         serviceScope.cancel()
     }
