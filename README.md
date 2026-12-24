@@ -37,6 +37,7 @@ BetterKeyNav runs as an Accessibility Service to enable the following navigation
   - **Color and opacity**: pick the color of the labels and banners, and make them see-through
     so they cover less of the app.
 - ✢ **D-pad remapping** *(needs Shizuku, see below)*: turn QWERTY keys into D-pad Up/Down/Left/Right/Select, for QWERTY phones like Titan series that don't have a real D-pad.
+- 👆 **OK as a real touch**: in the apps you pick, the OK key touches the focused item instead of clicking it (hold for a long press), for apps that ignore the normal click.
 - 🚫 **Touch lock**: long-press a key to block/unblock the touchscreen, turning your device closer to a traditional dumbphone.
 - ⌨️ **Input mode**: While you're typing in a text field, BetterKeyNav gets out of the way so keys type normally. Press Select/Enter on a field to start typing in it, and press Back (or move off the field) to go back to navigating.
 - **And more!**: Key shortcuts for pulling down notification panel/quick settings, forced focus highlights (some phones like Titan Pocket hide the normal focus ring :( ), with more features coming soon!

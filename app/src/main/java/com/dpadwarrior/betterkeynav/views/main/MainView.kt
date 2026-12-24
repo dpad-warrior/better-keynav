@@ -35,7 +35,8 @@ private enum class Screen(val feature: AppFilterFeature? = null) {
     MAIN,
     FOCUS_HIGHLIGHT_APP_FILTER(AppFilterFeature.FOCUS_HIGHLIGHT),
     TOUCH_LOCK_APP_FILTER(AppFilterFeature.TOUCH_LOCK),
-    SIMULATED_TAP_APP_FILTER(AppFilterFeature.SIMULATED_TAP)
+    SIMULATED_TAP_APP_FILTER(AppFilterFeature.SIMULATED_TAP),
+    OK_TOUCH_APP_FILTER(AppFilterFeature.OK_TOUCH)
 }
 
 private val AppFilterFeature.screen: Screen
@@ -48,6 +49,8 @@ private val AppFilterFeature.modeDescription: String
         AppFilterFeature.SIMULATED_TAP ->
             "Apps where Quick Jump touches the screen to click. The app then leaves D-pad mode " +
                 "until the next arrow key"
+        AppFilterFeature.OK_TOUCH ->
+            "Apps where OK touches the middle of the focused item instead of clicking it"
     }
 
 class MainView : ComponentActivity() {

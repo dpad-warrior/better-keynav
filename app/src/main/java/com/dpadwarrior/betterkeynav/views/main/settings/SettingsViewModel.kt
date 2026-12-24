@@ -55,6 +55,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         state.copy(simulatedTapAppFilterMode = mode)
     }.combine(prefs.simulatedTapAppList) { state, packages ->
         state.copy(simulatedTapAppList = packages)
+    }.combine(prefs.okKeyCode) { state, okKeyCode ->
+        state.copy(okKeyCode = okKeyCode)
+    }.combine(prefs.okTouchAppFilterMode) { state, mode ->
+        state.copy(okTouchAppFilterMode = mode)
+    }.combine(prefs.okTouchAppList) { state, packages ->
+        state.copy(okTouchAppList = packages)
     }.combine(prefs.gestureKeyCode) { state, gestureKeyCode ->
         state.copy(gestureKeyCode = gestureKeyCode)
     }.combine(prefs.touchLockKeyCode) { state, touchLockKeyCode ->
@@ -118,6 +124,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     AppFilterFeature.FOCUS_HIGHLIGHT -> prefs.setFocusHighlightAppFilterMode(action.mode)
                     AppFilterFeature.TOUCH_LOCK -> prefs.setTouchLockAppFilterMode(action.mode)
                     AppFilterFeature.SIMULATED_TAP -> prefs.setSimulatedTapAppFilterMode(action.mode)
+                    AppFilterFeature.OK_TOUCH -> prefs.setOkTouchAppFilterMode(action.mode)
                 }
             }
             is SettingsAction.SetAppFilterApps -> launch {
@@ -125,6 +132,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     AppFilterFeature.FOCUS_HIGHLIGHT -> prefs.setFocusHighlightAppList(action.packages)
                     AppFilterFeature.TOUCH_LOCK -> prefs.setTouchLockAppList(action.packages)
                     AppFilterFeature.SIMULATED_TAP -> prefs.setSimulatedTapAppList(action.packages)
+                    AppFilterFeature.OK_TOUCH -> prefs.setOkTouchAppList(action.packages)
                 }
             }
             SettingsAction.RequestShizukuPermission -> shizukuKeyInjector.requestPermission()
@@ -157,6 +165,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             KeyBindingTarget.CLICK_MODIFIER -> prefs.setClickModifierKeyCode(keyCode)
             KeyBindingTarget.JUMP_TO_FIRST -> prefs.setJumpToFirstKeyCode(keyCode)
             KeyBindingTarget.JUMP_TO_LAST -> prefs.setJumpToLastKeyCode(keyCode)
+            KeyBindingTarget.OK -> prefs.setOkKeyCode(keyCode)
             KeyBindingTarget.TOUCH_LOCK -> prefs.setTouchLockKeyCode(keyCode)
             KeyBindingTarget.GESTURE -> prefs.setGestureKeyCode(keyCode)
             KeyBindingTarget.DPAD_UP -> prefs.setDpadUpKeyCode(keyCode)

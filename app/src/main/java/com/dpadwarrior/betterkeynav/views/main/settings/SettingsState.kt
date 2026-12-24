@@ -1,5 +1,6 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
+import android.view.KeyEvent
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
 import com.dpadwarrior.betterkeynav.accessibility.HintAction
 import com.dpadwarrior.betterkeynav.accessibility.HintHoldAction
@@ -24,6 +25,9 @@ data class SettingsState(
     val overlayStyle: OverlayStyle = OverlayStyle(),
     val simulatedTapAppFilterMode: AppFilterMode = AppFilterMode.ONLY_SELECTED,
     val simulatedTapAppList: Set<String> = emptySet(),
+    val okKeyCode: Int? = KeyEvent.KEYCODE_DPAD_CENTER,
+    val okTouchAppFilterMode: AppFilterMode = AppFilterMode.ONLY_SELECTED,
+    val okTouchAppList: Set<String> = emptySet(),
     val touchLockKeyCode: Int? = null,
     val gestureKeyCode: Int? = null,
     val touchLockAppFilterMode: AppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED,
@@ -45,6 +49,7 @@ data class SettingsState(
             KeyBindingTarget.CLICK_MODIFIER to clickModifierKeyCode,
             KeyBindingTarget.JUMP_TO_FIRST to jumpToFirst,
             KeyBindingTarget.JUMP_TO_LAST to jumpToLast,
+            KeyBindingTarget.OK to okKeyCode,
             KeyBindingTarget.TOUCH_LOCK to touchLockKeyCode,
             KeyBindingTarget.GESTURE to gestureKeyCode,
             KeyBindingTarget.DPAD_UP to dpadUp,
@@ -62,11 +67,13 @@ data class SettingsState(
         AppFilterFeature.FOCUS_HIGHLIGHT -> focusHighlightAppFilterMode
         AppFilterFeature.TOUCH_LOCK -> touchLockAppFilterMode
         AppFilterFeature.SIMULATED_TAP -> simulatedTapAppFilterMode
+        AppFilterFeature.OK_TOUCH -> okTouchAppFilterMode
     }
 
     fun appFilterApps(feature: AppFilterFeature): Set<String> = when (feature) {
         AppFilterFeature.FOCUS_HIGHLIGHT -> focusHighlightAppList
         AppFilterFeature.TOUCH_LOCK -> touchLockAppList
         AppFilterFeature.SIMULATED_TAP -> simulatedTapAppList
+        AppFilterFeature.OK_TOUCH -> okTouchAppList
     }
 }

@@ -47,6 +47,9 @@ class AccessibilityScreenNode(val node: AccessibilityNodeInfo) : ScreenNode {
     override val isClickable get() = node.isClickable
     override val isLongClickable get() = node.isLongClickable
     override val isVisibleToUser get() = node.isVisibleToUser
+    override val isSelected get() = node.isSelected
+    override val isCollection get() = node.collectionInfo != null
+    override val windowId get() = node.windowId
     override val text get() = node.text
     override val textSelectionStart get() = node.textSelectionStart
     override val textSelectionEnd get() = node.textSelectionEnd
@@ -77,6 +80,7 @@ class AccessibilityScreenNode(val node: AccessibilityNodeInfo) : ScreenNode {
 class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
 
     private val appConfigs = AppConfigLoader.configs
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override val density get() = service.resources.displayMetrics.density
 
@@ -139,7 +143,7 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
 
     override fun performGlobalAction(action: Int) = service.performGlobalAction(action)
 
-    override fun tap(bounds: HintBounds, long: Boolean): Boolean {
+    override fun tap(bounds: HintBounds, long: Boolean, onFinished: () -> Unit): Boolean {
         val path = Path().apply { moveTo(bounds.centerX.toFloat(), bounds.centerY.toFloat()) }
         // A long press is held past the app's long-press timeout, with some margin so a busy app
         // still sees it as long; a tap is short enough never to count as one.
@@ -147,7 +151,16 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
             .build()
-        return service.dispatchGesture(gesture, null, null)
+        val callback = object : AccessibilityService.GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) = finish()
+            override fun onCancelled(gestureDescription: GestureDescription?) = finish()
+
+            // The touch is over, but the app may still be reacting to it.
+            private fun finish() {
+                mainHandler.postDelayed(onFinished, TAP_SETTLE_MS)
+            }
+        }
+        return service.dispatchGesture(gesture, callback, null)
     }
 
     override fun gestureArea(activeRoot: ScreenNode): HintBounds {
@@ -200,6 +213,7 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
         const val DRAG_MS = 1_200L
         const val DOUBLE_TAP_GAP_MS = 120L
         const val TAP_MS = 50L
+        const val TAP_SETTLE_MS = 100L
         const val LONG_PRESS_MARGIN_MS = 300L
     }
 }

@@ -1,5 +1,6 @@
 package com.dpadwarrior.betterkeynav
 
+import android.view.KeyEvent
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
 import com.dpadwarrior.betterkeynav.accessibility.HintAction
@@ -81,5 +82,18 @@ class AppPreferencesTest {
         preferences.setSimulatedTapAppList(setOf("org.telegram.messenger"))
 
         assertEquals(setOf("org.telegram.messenger"), preferences.simulatedTapAppList.first())
+    }
+
+    @Test
+    fun `OK touch starts on the D-pad center with no apps, and the key can be cleared`() = runBlocking {
+        assertEquals(KeyEvent.KEYCODE_DPAD_CENTER, preferences.okKeyCode.first())
+        assertEquals(AppFilterMode.ONLY_SELECTED, preferences.okTouchAppFilterMode.first())
+        assertEquals(emptySet<String>(), preferences.okTouchAppList.first())
+
+        preferences.setOkKeyCode(null)
+        preferences.setOkTouchAppList(setOf("com.example.app"))
+
+        assertNull(preferences.okKeyCode.first())
+        assertEquals(setOf("com.example.app"), preferences.okTouchAppList.first())
     }
 }

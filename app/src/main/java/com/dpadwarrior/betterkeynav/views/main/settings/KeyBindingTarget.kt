@@ -6,6 +6,7 @@ enum class KeyBindingTarget(val label: String) {
     CLICK_MODIFIER("Click modifier"),
     JUMP_TO_FIRST("Jump to first"),
     JUMP_TO_LAST("Jump to last"),
+    OK("OK key"),
     TOUCH_LOCK("Touch lock"),
     GESTURE("Gesture grid"),
     DPAD_UP("D-pad Up"),
@@ -21,5 +22,6 @@ enum class KeyBindingTarget(val label: String) {
 enum class AppFilterFeature(val title: String) {
     FOCUS_HIGHLIGHT("Focus highlight apps"),
     TOUCH_LOCK("Touch lock apps"),
-    SIMULATED_TAP("Real touch apps")
+    SIMULATED_TAP("Real touch apps"),
+    OK_TOUCH("OK touch apps")
 }

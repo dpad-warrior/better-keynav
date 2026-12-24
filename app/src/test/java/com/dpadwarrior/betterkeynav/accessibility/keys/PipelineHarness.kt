@@ -59,6 +59,10 @@ class FakeNode(
     override var packageName: CharSequence? = APP
     override var parent: FakeNode? = null
     override val isVisibleToUser = true
+    override var isSelected = false
+    override var isCollection = false
+    override val windowId get() = generateSequence(this) { it.parent }.last().id
+    private val id = System.identityHashCode(this)
     override var textSelectionStart = text?.length ?: -1
     override var textSelectionEnd = textSelectionStart
 
@@ -153,9 +157,15 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
     val taps = mutableListOf<Pair<HintBounds, Boolean>>()
     var tapsDispatch = true
 
-    override fun tap(bounds: HintBounds, long: Boolean): Boolean {
-        if (tapsDispatch) taps += bounds to long
-        return tapsDispatch
+    /** What the app does when touched, before the touch counts as finished. */
+    var onTap: () -> Unit = {}
+
+    override fun tap(bounds: HintBounds, long: Boolean, onFinished: () -> Unit): Boolean {
+        if (!tapsDispatch) return false
+        taps += bounds to long
+        onTap()
+        onFinished()
+        return true
     }
 
     /** The gesture grid's area: a 480 x 640 screen, so cells are 160 x 160. */

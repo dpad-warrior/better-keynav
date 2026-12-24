@@ -197,6 +197,31 @@ fun SettingsList(
             }
         }
 
+        SettingsSection(title = "OK button") {
+            row {
+                LinkRow(
+                    stop = FocusStop.OK_TOUCH_APPS,
+                    stops = stops,
+                    title = "OK touch apps",
+                    summary = "OK touches the focused item for real, for apps that ignore it. Hold for a " +
+                        "long press. ${appFilterSummary(state.okTouchAppFilterMode, state.okTouchAppList.size)}",
+                    onClick = { onAction(SettingsAction.OpenAppFilter(AppFilterFeature.OK_TOUCH)) },
+                    dimmed = dimmed
+                )
+            }
+            row {
+                KeyBindingRow(
+                    target = KeyBindingTarget.OK,
+                    state = state,
+                    stops = stops,
+                    title = "OK key",
+                    description = "Change it only if your phone's OK key isn't the usual D-pad center",
+                    onEdit = onEdit,
+                    dimmed = dimmed
+                )
+            }
+        }
+
         SettingsSection(title = "Touch lock") {
             row {
                 KeyBindingRow(

@@ -1,6 +1,7 @@
 package com.dpadwarrior.betterkeynav
 
 import android.content.Context
+import android.view.KeyEvent
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -43,6 +44,9 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
     private val OVERLAY_OPACITY = intPreferencesKey("overlay_opacity")
     private val SIMULATED_TAP_APP_FILTER_MODE = stringPreferencesKey("simulated_tap_app_filter_mode")
     private val SIMULATED_TAP_APP_LIST = stringSetPreferencesKey("simulated_tap_app_list")
+    private val OK_KEY_CODE = intPreferencesKey("ok_key_code")
+    private val OK_TOUCH_APP_FILTER_MODE = stringPreferencesKey("ok_touch_app_filter_mode")
+    private val OK_TOUCH_APP_LIST = stringSetPreferencesKey("ok_touch_app_list")
     private val GESTURE_KEY_CODE = intPreferencesKey("gesture_key_code")
     private val TOUCH_LOCK_KEY_CODE = intPreferencesKey("touch_lock_key_code")
     private val TOUCH_LOCK_APP_FILTER_MODE = stringPreferencesKey("touch_lock_app_filter_mode")
@@ -139,6 +143,22 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     val simulatedTapAppList: Flow<Set<String>> =
         dataStore.data.map { prefs -> prefs[SIMULATED_TAP_APP_LIST] ?: emptySet() }
+
+    // The only key with a default: every D-pad has it, and it does nothing until apps are picked.
+    val okKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs ->
+            (prefs[OK_KEY_CODE] ?: KeyEvent.KEYCODE_DPAD_CENTER).takeIf { it != NO_BINDING }
+        }
+
+    val okTouchAppFilterMode: Flow<AppFilterMode> =
+        dataStore.data.map { prefs ->
+            prefs[OK_TOUCH_APP_FILTER_MODE]?.let { stored ->
+                AppFilterMode.entries.firstOrNull { it.name == stored }
+            } ?: AppFilterMode.ONLY_SELECTED
+        }
+
+    val okTouchAppList: Flow<Set<String>> =
+        dataStore.data.map { prefs -> prefs[OK_TOUCH_APP_LIST] ?: emptySet() }
 
     val gestureKeyCode: Flow<Int?> =
         dataStore.data.map { prefs -> prefs[GESTURE_KEY_CODE]?.takeIf { it != NO_BINDING } }
@@ -244,6 +264,18 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setSimulatedTapAppList(packages: Set<String>) {
         dataStore.edit { prefs -> prefs[SIMULATED_TAP_APP_LIST] = packages }
+    }
+
+    suspend fun setOkKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[OK_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setOkTouchAppFilterMode(mode: AppFilterMode) {
+        dataStore.edit { prefs -> prefs[OK_TOUCH_APP_FILTER_MODE] = mode.name }
+    }
+
+    suspend fun setOkTouchAppList(packages: Set<String>) {
+        dataStore.edit { prefs -> prefs[OK_TOUCH_APP_LIST] = packages }
     }
 
     suspend fun setGestureKeyCode(keyCode: Int?) {

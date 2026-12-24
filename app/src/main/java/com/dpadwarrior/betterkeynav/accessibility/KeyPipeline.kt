@@ -10,6 +10,7 @@ import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePlan
 import com.dpadwarrior.betterkeynav.accessibility.gestures.GestureRecorder
 import com.dpadwarrior.betterkeynav.accessibility.hints.ClickModifier
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintAlphabet
+import com.dpadwarrior.betterkeynav.accessibility.hints.HintBounds
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintNodeSource
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintTarget
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintTargetCollector
@@ -167,6 +168,15 @@ class KeyPipeline(
     // after it has closed.
     private val gestureKeysDown = mutableSetOf<Int>()
 
+    // The OK key while it's down in an app where it touches the focused item: a tap on its UP, a
+    // long press once the timer fires. The item is fixed at the DOWN. Main thread only.
+    private class OkPress(val target: ScreenNode, val bounds: HintBounds)
+    private var okPress: OkPress? = null
+    private val okHoldRunnable = Runnable { finishOkPress(long = true) }
+
+    // The OK key whose DOWN was consumed: its UP is swallowed too, whatever became of the press.
+    private var okKeyDown: Int? = null
+
     // Set when a d-pad DOWN press scrolled the focused element instead of moving focus (see
     // tryScrollWithinFocused): the matching key UP is swallowed too, so the app never sees half
     // a press. Main thread only.
@@ -211,6 +221,7 @@ class KeyPipeline(
     }
 
     fun onAppDisabled() {
+        cancelOkPress()
         exitGesture()
         exitQuickJump()
         isInputModeActive = false
@@ -221,6 +232,7 @@ class KeyPipeline(
 
     /** Hint keys must not outlive the screen: the next thing typed may be a lockscreen password. */
     fun onScreenOff() {
+        cancelOkPress()
         if (gestureRecorder != null) {
             Log.d("BetterKeyNav", "Gesture grid closed: screen off")
             exitGesture()
@@ -243,6 +255,7 @@ class KeyPipeline(
 
     /** Takes down everything the pipeline put on screen. */
     fun destroy() {
+        cancelOkPress()
         exitGesture()
         exitQuickJump()
         inputModeBanner.hide()
@@ -464,6 +477,19 @@ class KeyPipeline(
         // session's keys - the click modifier included - are taken from a password.
         closeQuickJumpOverSystemUiTextField()
 
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                // Another key may move the focus or open something over the item.
+                cancelOkPress()
+                if (event.keyCode == okKeyDown) okKeyDown = null
+            }
+            KeyEvent.ACTION_UP -> if (event.keyCode == okKeyDown) {
+                okKeyDown = null
+                finishOkPress(long = false)
+                return true
+            }
+        }
+
         if (gestureRecorder != null) {
             if (isSystemUiTextFieldFocused()) {
                 Log.d("BetterKeyNav", "Gesture grid closed: System UI text field focused")
@@ -593,6 +619,13 @@ class KeyPipeline(
             if (isInputModeActive) {
                 rootNode.recycle()
                 return false
+            }
+
+            // OK as a real touch on the focused item. Ahead of the remap, so a key remapped to
+            // Select counts as OK too and needs no Shizuku here.
+            if (event.action == KeyEvent.ACTION_DOWN && !isSystemUi && !imeVisible && startOkPress(rootNode, event)) {
+                rootNode.recycle()
+                return true
             }
 
             // Dpad-remap keys never type a literal character - a mapped physical key always
@@ -1130,12 +1163,7 @@ class KeyPipeline(
     private fun simulateTap(target: HintTarget<ScreenNode>, long: Boolean): Boolean {
         val packageName = target.node.packageName?.toString() ?: return false
         if (packageName == SYSTEM_UI_PACKAGE) return false
-        val inList = packageName in settings.simulatedTapAppList
-        val applies = when (settings.simulatedTapAppFilterMode) {
-            AppFilterMode.ALL_EXCEPT_SELECTED -> !inList
-            AppFilterMode.ONLY_SELECTED -> inList
-        }
-        if (!applies) return false
+        if (!isAppPicked(packageName, settings.simulatedTapAppFilterMode, settings.simulatedTapAppList)) return false
         if (touchBlockingActive) {
             Log.d("BetterKeyNav", "Simulated tap skipped: touch lock is on")
             return false
@@ -1143,6 +1171,105 @@ class KeyPipeline(
         val dispatched = screen.tap(target.bounds, long)
         Log.d("BetterKeyNav", "Simulated ${if (long) "long press" else "tap"} dispatched: $dispatched")
         return dispatched
+    }
+
+    private fun isAppPicked(packageName: String, mode: AppFilterMode, apps: Set<String>): Boolean = when (mode) {
+        AppFilterMode.ALL_EXCEPT_SELECTED -> packageName !in apps
+        AppFilterMode.ONLY_SELECTED -> packageName in apps
+    }
+
+    /**
+     * Takes an OK key DOWN in an app where OK touches the focused item. Returns false to leave
+     * the key its normal job: not OK, another app, touch locked, or nothing to aim at.
+     */
+    private fun startOkPress(rootNode: ScreenNode, event: KeyInput): Boolean {
+        val okKey = settings.okKeyCode ?: return false
+        if (event.keyCode != okKey && !isRemappedDpadKey(event.keyCode, settings.dpadSelectKeyCode)) return false
+        val packageName = rootNode.packageName?.toString() ?: return false
+        if (!isAppPicked(packageName, settings.okTouchAppFilterMode, settings.okTouchAppList)) return false
+        if (touchBlockingActive) return false
+
+        val target = okTouchTarget(rootNode)
+        val bounds = target?.boundsInScreen()?.intersect(screen.gestureArea(rootNode))
+        if (target == null || bounds == null || bounds.isEmpty) {
+            Log.d("BetterKeyNav", "OK touch: nothing to aim at, passing the key on")
+            target?.recycle()
+            return false
+        }
+        okKeyDown = event.keyCode
+        okPress = OkPress(target, bounds)
+        longPressTimer.schedule(okHoldRunnable)
+        return true
+    }
+
+    /**
+     * What OK touches: the focused item. A classic list keeps the focus on itself and only selects
+     * a row, so there it's that row. Anything else that scrolls (a web page, a slider) is too big
+     * or too position-sensitive for a touch in its middle to mean OK: null.
+     */
+    private fun okTouchTarget(rootNode: ScreenNode): ScreenNode? {
+        val focused = rootNode.findInputFocus() ?: return null
+        val isContainer = focused.isCollection || focused.className == WEB_VIEW_CLASS ||
+            focused.toScrollNode().actions.isNotEmpty()
+        if (!isContainer) return focused
+        val selected = if (focused.isCollection) findSelected(focused, 0) else null
+        focused.recycle()
+        return selected
+    }
+
+    private fun findSelected(node: ScreenNode, depth: Int): ScreenNode? {
+        if (depth >= MAX_ANCESTOR_DEPTH) return null
+        for (i in 0 until node.childCount) {
+            val child = node.child(i) ?: continue
+            if (child.isSelected && child.isVisibleToUser) return child
+            val found = findSelected(child, depth + 1)
+            child.recycle()
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun finishOkPress(long: Boolean) {
+        longPressTimer.cancel(okHoldRunnable)
+        val press = okPress ?: return
+        okPress = null
+        // Something else may have come up while the key was down, the lockscreen included.
+        if (touchBlockingActive || !isInActiveWindow(press.target)) {
+            Log.d("BetterKeyNav", "OK touch dropped: the screen changed")
+            press.target.recycle()
+            return
+        }
+        val dispatched = screen.tap(press.bounds, long) { refocusAfterTouch(press.target) }
+        Log.d("BetterKeyNav", "OK ${if (long) "long press" else "tap"} dispatched: $dispatched")
+        if (!dispatched) {
+            if (long) longClickHintTarget(press.target) else press.target.click()
+            press.target.recycle()
+        }
+    }
+
+    private fun cancelOkPress() {
+        longPressTimer.cancel(okHoldRunnable)
+        okPress?.target?.recycle()
+        okPress = null
+    }
+
+    /**
+     * A touch puts the screen in touch mode, where most items lose the focus. Gives it back to the
+     * touched item, so the next OK or arrow starts from there - unless the touch opened another
+     * window or moved the focus itself, to a text field for example.
+     */
+    private fun refocusAfterTouch(target: ScreenNode) {
+        val root = screen.activeRoot()
+        val focused = root?.findInputFocus()
+        if (root?.windowId == target.windowId && (focused == null || focused == target)) target.focus()
+        focused?.recycle()
+        root?.recycle()
+        target.recycle()
+    }
+
+    private fun isInActiveWindow(node: ScreenNode): Boolean {
+        val root = screen.activeRoot() ?: return false
+        return (root.windowId == node.windowId).also { root.recycle() }
     }
 
     /**

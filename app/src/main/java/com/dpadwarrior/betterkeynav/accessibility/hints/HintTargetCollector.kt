@@ -7,6 +7,11 @@ data class HintBounds(val left: Int, val top: Int, val right: Int, val bottom: I
     val centerY: Int get() = (top + bottom) / 2
 
     fun contains(x: Int, y: Int): Boolean = x in left until right && y in top until bottom
+
+    /** The part inside [other] too; empty when they don't overlap. */
+    fun intersect(other: HintBounds) = HintBounds(
+        maxOf(left, other.left), maxOf(top, other.top), minOf(right, other.right), minOf(bottom, other.bottom)
+    )
 }
 
 /** Read-only access to a node tree. The service adapts AccessibilityNodeInfo; tests use fakes. */

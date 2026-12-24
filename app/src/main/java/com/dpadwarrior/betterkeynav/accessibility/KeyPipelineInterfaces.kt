@@ -1,5 +1,6 @@
 package com.dpadwarrior.betterkeynav.accessibility
 
+import android.view.KeyEvent
 import com.dpadwarrior.betterkeynav.accessibility.appconfigs.AppAccessibilityConfig
 import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePlan
 import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePoint
@@ -35,6 +36,13 @@ interface ScreenNode {
     val isClickable: Boolean
     val isLongClickable: Boolean
     val isVisibleToUser: Boolean
+
+    /** Selected, like the current row of a classic list - which keeps the focus on itself. */
+    val isSelected: Boolean
+
+    /** A list or grid, whose rows are its descendants. */
+    val isCollection: Boolean
+    val windowId: Int
     val text: CharSequence?
     val textSelectionStart: Int
     val textSelectionEnd: Int
@@ -69,7 +77,7 @@ interface KeyScreen {
      * Touches the screen at the center of [bounds], like a finger: a short tap, or a long press
      * with [long]. Returns false if the gesture couldn't be dispatched.
      */
-    fun tap(bounds: HintBounds, long: Boolean): Boolean
+    fun tap(bounds: HintBounds, long: Boolean, onFinished: () -> Unit = {}): Boolean
 
     /** The part of the screen the gesture grid covers: the active app's window. */
     fun gestureArea(activeRoot: ScreenNode): HintBounds
@@ -159,6 +167,11 @@ interface KeySettings {
     val simulatedTapAppFilterMode: AppFilterMode
     val simulatedTapAppList: Set<String>
 
+    /** The D-pad's OK key, which touches the focused item in the apps below. Null turns that off. */
+    val okKeyCode: Int?
+    val okTouchAppFilterMode: AppFilterMode
+    val okTouchAppList: Set<String>
+
     /** Opens the gesture grid: hold it and type a path, or tap it and confirm with OK. */
     val gestureKeyCode: Int?
     val touchLockKeyCode: Int?
@@ -189,6 +202,9 @@ class MutableKeySettings(private val capturingKey: () -> Boolean = { false }) : 
     @Volatile override var hintHoldAction = HintHoldAction.LONG_PRESS
     @Volatile override var simulatedTapAppFilterMode = AppFilterMode.ONLY_SELECTED
     @Volatile override var simulatedTapAppList: Set<String> = emptySet()
+    @Volatile override var okKeyCode: Int? = KeyEvent.KEYCODE_DPAD_CENTER
+    @Volatile override var okTouchAppFilterMode = AppFilterMode.ONLY_SELECTED
+    @Volatile override var okTouchAppList: Set<String> = emptySet()
     @Volatile override var gestureKeyCode: Int? = null
     @Volatile override var touchLockKeyCode: Int? = null
     @Volatile override var touchLockAppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED
