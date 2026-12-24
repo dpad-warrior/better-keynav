@@ -4,29 +4,30 @@
   <img src="docs/images/logo.svg" alt="DumbKeyNav logo" width="128" height="128">
 </p>
 
-Utility tool that provides key bindings and other helpful interceptions to make pure keypad navigation in Android apps more feasible in today's touchscreen-driven world.
+<p align="center"><b>DumbKeyNav, not so dumb tho.</b></p>
 
-> [!NOTE]
-> This is a fork of [dpad-warrior/better-keynav](https://github.com/dpad-warrior/better-keynav), the original BetterKeyNav project by [dpad-warrior](https://github.com/dpad-warrior).
+Use Android apps from a keypad, even the ones made only for fingers. DumbKeyNav is an accessibility service that lets you get around touchscreen apps with physical keys: jump to anything on screen, tap, swipe and zoom without touching the display.
 
-> [!IMPORTANT]
-> For devices from Android 13 onwards, there's an extra step required for sideloaded apps to enable Accessibility access, which powers all the features this tool offers.
-> 
-> Go to Settings > Apps > DumbKeyNav > Three-dot menu on the top right and select **Allow restricted settings**. Otherwise, you would **not be able to enable it from the Accessibility menu**.
-> 
-> DumbKeyNav does not persist any information that is on the screen and stays **strictly local**, and only uses Accessibility service to enable the interceptions.
+## Why it exists
 
+I wanted my Qin F21 Pro to be a phone I could really use. It has a keypad, but most apps are made for fingers: buttons that ignore OK, screens that only move with a swipe, maps that need a pinch.
 
-## Motivation
+Then I found [BetterKeyNav](https://github.com/dpad-warrior/better-keynav), and it showed me how far a keypad can go. I started adding what I was missing: gestures from the number keys, and simulated touches for the apps that ignore everything else. The ideas kept coming, too many for someone else's project, so they got a home of their own. That's how DumbKeyNav was born.
 
-*From the author of the original project:*
+## Credit where it's due
 
-> *We are all born with the ultimate pointing device—our fingers*
-> *- Steve Jobs*
+DumbKeyNav is a fork of **[BetterKeyNav](https://github.com/dpad-warrior/better-keynav)** by **[dpad-warrior](https://github.com/dpad-warrior)**, and it wouldn't exist without it. It was a huge inspiration, and it's still the foundation here: Quick Jump, the focus highlight, touch lock, D-pad remapping and the engine that reads the keys all started there.
 
-With the recent anti-doom scrolling revolution and the rising amount of Android keypad phones coming out, I truly believe DPad navigation is one of the most helpful ways to break away from the habit of mindless scrolling, because as Steve Jobs implied, scrolling with our fingers is just too easy. Unfortunately, the reality is that most apps are not created with DPad users in mind. 
+On top of that, DumbKeyNav adds:
 
-I hope with BetterKeyNav, we can start pushing for keypad navigation to be prioritized just as much as the touchscreen experience.
+- the gesture grid, with swipes, drags, zoom and twirl
+- real touches, for Quick Jump and for the OK button
+- a choice of what tapping and holding a label does
+- colors and opacity for labels and banners
+- a faster, subtler focus highlight
+- a new look for the settings, and a new logo
+
+If you like this app, go and leave a star on the original too.
 
 ## Features
 
@@ -49,22 +50,29 @@ The [guide](docs/guide.md) explains how to set up and use each one.
 
 ## Devices
 
-It's meant for phones with a hardware keypad or QWERTY keyboard. The original project was tested on:
+I build and test it on my **Qin F21 Pro** (Android 14), and that's the only phone where I've tried the gesture grid, OK as a real touch and the new focus highlight.
+
+It's meant for any phone with a hardware keypad or QWERTY keyboard. The original project was tested on:
 
 - Unihertz Titan Pocket (Android 11)
 - Unihertz Titan 2 (Android 16)
 - Qin F21 running Dumbdroid (Android 14)
 
-The gesture grid, OK as a real touch and the new focus highlight have been tested on a Qin F21 (Android 14) only.
-
 It should run on Android 8.1 and newer, but other devices are less tested, and the OEM skin can change how focus behaves.
 
 ## Install
+
+> [!IMPORTANT]
+> From Android 13, sideloaded apps need one extra step before you can turn on their accessibility service: go to **Settings > Apps > DumbKeyNav**, open the three-dot menu at the top right and choose **Allow restricted settings**.
 
 1. Download [DumbKeyNav-1.0.0.apk](releases/DumbKeyNav-1.0.0.apk) and sideload it (or build it from source). If you have BetterKeyNav from the original project, uninstall it first: the two are signed with different keys.
 2. Open the app and pick a hint style when it asks.
 3. Follow the steps at the top of the app to turn on the DumbKeyNav service in Accessibility settings.
 4. Set a Quick Jump key, then see the [guide](docs/guide.md) for the rest.
+
+## Privacy
+
+DumbKeyNav needs the accessibility permission to read your key presses and find the items on screen. Everything stays **on your phone**: it doesn't save what's on the screen, and it doesn't even ask for internet access.
 
 ## Shizuku
 
@@ -73,4 +81,4 @@ D-pad remapping needs **Shizuku**, which you can install from [Shizuku's GitHub 
 ## License
 
 [MIT](LICENSE). You're free to use, modify and share it, including in closed-source projects, as long as
-you keep the copyright and license notice.
+you keep the copyright and license notice. The original copyright belongs to dpad-warrior.
