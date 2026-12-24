@@ -65,7 +65,7 @@ It should run on Android 8.1 and newer, but other devices are less tested, and t
 > [!IMPORTANT]
 > From Android 13, sideloaded apps need one extra step before you can turn on their accessibility service: go to **Settings > Apps > DumbKeyNav**, open the three-dot menu at the top right and choose **Allow restricted settings**.
 
-1. Download [DumbKeyNav-1.0.0.apk](releases/DumbKeyNav-1.0.0.apk) and sideload it (or build it from source). If you have BetterKeyNav from the original project, uninstall it first: the two are signed with different keys.
+1. Download the APK from the [latest release](https://github.com/gabgab37/dumbkeynav/releases/latest) and sideload it (or build it from source). If you have BetterKeyNav from the original project, uninstall it first: the two are signed with different keys.
 2. Open the app and pick a hint style when it asks.
 3. Follow the steps at the top of the app to turn on the DumbKeyNav service in Accessibility settings.
 4. Set a Quick Jump key, then see the [guide](docs/guide.md) for the rest.
