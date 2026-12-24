@@ -1,143 +1,120 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ListItemColors
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.ListItemShapes
-import androidx.compose.material3.LocalRippleThemeConfiguration
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.RippleDefaults
-import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** Alpha for rows below a paused master switch: still editable, visibly not in effect. */
 private const val DIMMED_ALPHA = 0.45f
 
-/** The shapes of the row being composed, from its position in its [SettingsSection]. */
-private val LocalRowShapes = compositionLocalOf<ListItemShapes?> { null }
+/** The side margin of everything on a settings screen, as in Android's own Settings. */
+val SettingsMargin = 24.dp
 
 /**
- * Shapes for row [index] of a group of [count] rows: large corners only at the group's ends.
- * Focus and checked state keep that same shape: the library's focused shape rounds all four
- * corners, which breaks the group outline, and the inset focus ring (see [ListFocusRing]) is
- * drawn on the current shape, so it follows the row's segmented corners too. A checked (switch
- * or checkbox) row's control already shows its state.
+ * The grey background Android's Settings gives the focused row. It's drawn here, not left to the
+ * ripple, whose focus state fades in and out: during fast D-pad presses two rows would show it.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun groupedRowShapes(index: Int, count: Int): ListItemShapes {
-    val shapes = ListItemDefaults.segmentedShapes(index, count)
-    return remember(shapes) { shapes.copy(selectedShape = shapes.shape, focusedShape = shapes.shape) }
+fun Modifier.focusedRowBackground(interactionSource: MutableInteractionSource): Modifier = composed {
+    val focused by interactionSource.collectIsFocusedAsState()
+    if (focused) background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)) else this
 }
 
 /**
- * Colors for a grouped row. The tiles sit on surfaceContainer (the segmented default is the same
- * surface as the screen, so the group wouldn't show), and checked rows keep the same neutral
- * colors so only the focused row stands out. [dimmed] fades the text for rows below a paused
- * master switch, which stay enabled and editable.
+ * How a row looks, whatever pressing it does: a title, with lines of secondary text under it, and
+ * an optional icon before and control after them. Same sizes and margins as Android's Settings.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun groupedRowColors(dimmed: Boolean = false): ListItemColors {
-    val scheme = MaterialTheme.colorScheme
-    val alpha = if (dimmed) DIMMED_ALPHA else 1f
-    return ListItemDefaults.segmentedColors(
-        containerColor = scheme.surfaceContainer,
-        contentColor = scheme.onSurface.copy(alpha = alpha),
-        supportingContentColor = scheme.onSurfaceVariant.copy(alpha = alpha),
-        leadingContentColor = scheme.onSurfaceVariant.copy(alpha = alpha),
-        trailingContentColor = scheme.onSurfaceVariant.copy(alpha = alpha),
-        disabledContainerColor = scheme.surfaceContainer,
-        selectedContainerColor = scheme.surfaceContainer,
-        selectedContentColor = scheme.onSurface.copy(alpha = alpha),
-        selectedSupportingContentColor = scheme.onSurfaceVariant.copy(alpha = alpha),
-        selectedLeadingContentColor = scheme.onSurfaceVariant.copy(alpha = alpha),
-        selectedTrailingContentColor = scheme.onSurfaceVariant.copy(alpha = alpha)
-    )
-}
-
-/**
- * Turns on Material 3's inset focus ring (RippleDefaults.InsetFocusRingThemeConfiguration) for
- * the list rows in [content]. SegmentedListItem's default focus indication is a ~10% state layer,
- * which is too faint to follow on the Titan 2's screen; the ring is the library's own stronger
- * indicator (2dp secondary + 3dp onSecondary strokes on the row's shape), not a custom overlay.
- *
- * The ring grows in with the theme's fastSpatialSpec and fades out with its fastEffectsSpec, so
- * during fast D-pad presses it lags and two rings show at once. The rows get a motion scheme
- * where both specs snap ([FocusSnapMotionScheme]): the ring is there on the first frame and gone
- * on the next, so only one ever shows. Nothing else in a row animates on focus (the focused
- * shape equals the resting one); controls inside a row get the theme's motion back via
- * [ThemeMotion].
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun ListFocusRing(content: @Composable () -> Unit) {
-    val motionScheme = MaterialTheme.motionScheme
-    val snapping = remember(motionScheme) { FocusSnapMotionScheme(motionScheme) }
-    MaterialTheme(motionScheme = snapping) {
-        CompositionLocalProvider(
-            LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration,
-            content = content
-        )
+fun PreferenceLayout(
+    title: String,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    warning: String? = null,
+    titleMaxLines: Int = Int.MAX_VALUE,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .padding(horizontal = SettingsMargin, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        leading?.invoke()
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 24.sp, letterSpacing = 0.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = titleMaxLines,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (summary != null) {
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (warning != null) {
+                Text(
+                    text = warning,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+        trailing?.invoke()
     }
 }
 
 /**
- * The theme's [base] motion with fastSpatialSpec and fastEffectsSpec snapping - see
- * [ListFocusRing].
+ * One settings row = exactly one D-pad focus stop. With [checked] set it's a switch row: Select
+ * anywhere on it toggles, and the [Switch] is drawn but not separately focusable. A row that isn't
+ * [enabled] is out of the D-pad order; its [description] says why.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private class FocusSnapMotionScheme(val base: MotionScheme) : MotionScheme by base {
-    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = snap()
-
-    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = snap()
-}
-
-/**
- * Restores the theme's own motion for [content] inside a [ListFocusRing] row, e.g. so a Switch
- * thumb still slides.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun ThemeMotion(content: @Composable () -> Unit) {
-    val motionScheme = MaterialTheme.motionScheme
-    MaterialTheme(motionScheme = (motionScheme as? FocusSnapMotionScheme)?.base ?: motionScheme, content = content)
-}
-
-/** Spacing between the rows of a group. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-val RowGap = ListItemDefaults.SegmentedGap
-
-/**
- * One settings row = exactly one D-pad focus stop, built on Material 3 Expressive's
- * [SegmentedListItem], whose own focused shape, state layer and colors show focus. Title, then an
- * optional [description] and [warning] under it; [trailing] (a key or value) on the right.
- *
- * With [checked] set the row uses the toggleable overload: Select anywhere on it toggles, and the
- * stock [Switch] is drawn but not separately focusable. A row that isn't [enabled] uses the
- * library's disabled state, which also takes it out of the D-pad order; its description says why.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingRow(
     stop: FocusStop,
@@ -149,70 +126,64 @@ fun SettingRow(
     warning: String? = null,
     checked: Boolean? = null,
     dimmed: Boolean = false,
-    enabled: Boolean = true,
-    trailing: @Composable () -> Unit = {}
+    enabled: Boolean = true
 ) {
-    val shapes = LocalRowShapes.current ?: groupedRowShapes(0, 1)
-    val colors = groupedRowColors(dimmed)
-    val rowModifier = modifier
-        .fillMaxWidth()
-        .onFocusChanged { stops.onFocusChanged(stop, it.isFocused) }
-        .focusRequester(stops.requester(stop))
-    val supporting: (@Composable () -> Unit)? = if (description != null || warning != null) {
-        {
-            Column {
-                if (description != null) Text(description)
-                if (warning != null) WarningText(warning)
-            }
-        }
+    val interactionSource = remember { MutableInteractionSource() }
+    val press = if (checked != null) {
+        Modifier.toggleable(checked, interactionSource, ripple(), enabled, Role.Switch) { onClick() }
     } else {
-        null
+        Modifier.clickable(interactionSource, ripple(), enabled, onClick = onClick)
     }
-    val trailingAlpha = if (dimmed) Modifier.alpha(DIMMED_ALPHA) else Modifier
-    if (checked != null) {
-        SegmentedListItem(
-            checked = checked,
-            onCheckedChange = { onClick() },
-            shapes = shapes,
-            modifier = rowModifier,
-            enabled = enabled,
-            supportingContent = supporting,
-            trailingContent = {
-                ThemeMotion {
-                    Switch(checked = checked, onCheckedChange = null, enabled = enabled, modifier = trailingAlpha)
-                }
-            },
-            colors = colors
-        ) {
-            Text(title)
-        }
-    } else {
-        SegmentedListItem(
-            onClick = onClick,
-            shapes = shapes,
-            modifier = rowModifier,
-            enabled = enabled,
-            supportingContent = supporting,
-            trailingContent = { Box(trailingAlpha) { trailing() } },
-            colors = colors
-        ) {
-            Text(title)
-        }
-    }
+    PreferenceLayout(
+        title = title,
+        summary = description,
+        warning = warning,
+        modifier = modifier
+            .onFocusChanged { stops.onFocusChanged(stop, it.isFocused) }
+            .focusRequester(stops.requester(stop))
+            .focusedRowBackground(interactionSource)
+            .then(press)
+            .alpha(if (dimmed || !enabled) DIMMED_ALPHA else 1f),
+        trailing = checked?.let { { Switch(checked = it, onCheckedChange = null, enabled = enabled) } }
+    )
 }
 
-/** A key conflict warning: the one place rows use a container color (errorContainer). */
+/** The switch for the whole app, as the bar Android's Settings puts on top of a feature's page. */
 @Composable
-private fun WarningText(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onErrorContainer,
+fun MainSwitchBar(
+    stop: FocusStop,
+    stops: FocusStops,
+    title: String,
+    checked: Boolean,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(28.dp)
+    val scheme = MaterialTheme.colorScheme
+    val content = if (checked) scheme.onPrimaryContainer else scheme.onSurfaceVariant
+    Row(
         modifier = Modifier
-            .padding(top = 4.dp)
-            .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-    )
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .onFocusChanged { stops.onFocusChanged(stop, it.isFocused) }
+            .focusRequester(stops.requester(stop))
+            .clip(shape)
+            .background(if (checked) scheme.primaryContainer else scheme.surfaceContainerHighest)
+            .focusedRowBackground(interactionSource)
+            .toggleable(checked, interactionSource, ripple(), role = Role.Switch) { onClick() }
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 24.sp, letterSpacing = 0.sp),
+            color = content,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(checked = checked, onCheckedChange = null)
+    }
 }
 
 /** A row showing the key bound to [target]; Select opens the binding dialog via [onEdit]. */
@@ -226,19 +197,16 @@ fun KeyBindingRow(
     onEdit: (KeyBindingTarget) -> Unit,
     dimmed: Boolean = false
 ) {
-    val conflict = state.conflicts[target]
-    val warning = conflict?.let { "Also used by ${it.label}" }
+    val key = state.keyCodeFor(target)?.let { KeyNames.of(it) } ?: "Not set"
     SettingRow(
         stop = target.stop,
         stops = stops,
         title = title,
-        description = description,
-        warning = warning,
+        description = "$key\n$description",
+        warning = state.conflicts[target]?.let { "Also used by ${it.label}" },
         onClick = { onEdit(target) },
         dimmed = dimmed
-    ) {
-        KeyLabel(state.keyCodeFor(target), warning = warning != null)
-    }
+    )
 }
 
 /** A row that opens a sub-screen, with its current state ([summary]) under the title. */
@@ -258,12 +226,122 @@ fun LinkRow(
         description = summary,
         onClick = onClick,
         dimmed = dimmed
-    ) {
-        Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    )
+}
+
+/**
+ * A row with one value out of [options], shown under the title. Select opens the list of them,
+ * with [description] on top.
+ */
+@Composable
+fun <T> ChoiceRow(
+    stop: FocusStop,
+    stops: FocusStops,
+    title: String,
+    description: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    dimmed: Boolean = false
+) {
+    var open by remember { mutableStateOf(false) }
+    SettingRow(
+        stop = stop,
+        stops = stops,
+        title = title,
+        description = label(selected),
+        onClick = { open = true },
+        dimmed = dimmed
+    )
+    if (open) {
+        ChoiceDialog(
+            title = title,
+            description = description,
+            options = options,
+            selected = selected,
+            label = label,
+            onSelect = {
+                open = false
+                onSelect(it)
+            },
+            onDismiss = { open = false }
+        )
     }
 }
 
-/** Collects the rows of a [SettingsSection], so each can be given its place in the group. */
+/** Android's list of radio buttons: picking one applies it and closes the dialog. */
+@Composable
+fun <T> ChoiceDialog(
+    title: String,
+    description: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val selectedRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { selectedRequester.requestFocus() } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                for (option in options) {
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isSelected = option == selected
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (isSelected) Modifier.focusRequester(selectedRequester) else Modifier)
+                            .clip(RoundedCornerShape(8.dp))
+                            .focusedRowBackground(interactionSource)
+                            .selectable(isSelected, interactionSource, ripple(), role = Role.RadioButton) {
+                                onSelect(option)
+                            }
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        RadioButton(selected = isSelected, onClick = null)
+                        Text(
+                            text = label(option),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { DialogButton("Cancel", onDismiss) }
+    )
+}
+
+/** A dialog's text button, with a focused state that's easy to see. */
+@Composable
+fun DialogButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    TextButton(
+        onClick = onClick,
+        modifier = modifier,
+        interactionSource = interactionSource,
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = if (focused) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent
+        )
+    ) {
+        Text(label)
+    }
+}
+
+/** Collects the rows of a [SettingsSection]. */
 class SectionScope internal constructor() {
     internal val rows = mutableListOf<@Composable () -> Unit>()
 
@@ -272,39 +350,30 @@ class SectionScope internal constructor() {
     }
 }
 
-/**
- * A group of rows in one rounded container: each row is its own tile, with small gaps between
- * them and the larger corner radius only at the top and bottom of the group. [title], if given,
- * is an emphasized header in the primary color.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** A category: its [title] in the accent color, then its rows edge to edge. */
 @Composable
 fun SettingsSection(
-    title: String?,
+    title: String,
     modifier: Modifier = Modifier,
     content: SectionScope.() -> Unit
 ) {
     val rows = SectionScope().apply(content).rows
     Column(modifier = modifier.fillMaxWidth()) {
-        if (title != null) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmallEmphasized,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 8.dp)
-            )
-        }
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(RowGap)
-        ) {
-            ListFocusRing {
-                rows.forEachIndexed { index, row ->
-                    CompositionLocalProvider(LocalRowShapes provides groupedRowShapes(index, rows.size)) { row() }
-                }
-            }
-        }
+        CategoryTitle(title)
+        rows.forEach { it() }
     }
+}
+
+@Composable
+fun CategoryTitle(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .padding(start = SettingsMargin, end = SettingsMargin, top = 24.dp, bottom = 8.dp)
+            .semantics { heading() }
+    )
 }
 
 val KeyBindingTarget.stop: FocusStop

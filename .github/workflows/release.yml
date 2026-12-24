@@ -37,7 +37,7 @@ jobs:
     permissions:
       contents: write
     env:
-      APK_NAME: BetterKeyNav-${{ needs.release-please.outputs.version }}.apk
+      APK_NAME: DumbKeyNav-${{ needs.release-please.outputs.version }}.apk
     steps:
       - uses: actions/checkout@v7
         with:

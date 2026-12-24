@@ -1,7 +1,7 @@
-# BetterKeyNav
+# DumbKeyNav
 
 <p align="center">
-  <img src="docs/images/logo.svg" alt="BetterKeyNav logo" width="128" height="128">
+  <img src="docs/images/logo.svg" alt="DumbKeyNav logo" width="128" height="128">
 </p>
 
 Utility tool that provides key bindings and other helpful interceptions to make pure keypad navigation in Android apps more feasible in today's touchscreen-driven world.
@@ -9,17 +9,18 @@ Utility tool that provides key bindings and other helpful interceptions to make 
 > [!NOTE]
 > This is a fork of [dpad-warrior/better-keynav](https://github.com/dpad-warrior/better-keynav), the original BetterKeyNav project by [dpad-warrior](https://github.com/dpad-warrior).
 
-> **Beta:** this is a public beta. Expect some rough edges and potential instabilities, and expect settings to change between releases.
-
 > [!IMPORTANT]
 > For devices from Android 13 onwards, there's an extra step required for sideloaded apps to enable Accessibility access, which powers all the features this tool offers.
 > 
-> Go to Settings > Apps > BetterKeyNav > Three-dot menu on the top right and select **Allow restricted settings**. Otherwise, you would **not be able to enable it from the Accessibility menu**.
+> Go to Settings > Apps > DumbKeyNav > Three-dot menu on the top right and select **Allow restricted settings**. Otherwise, you would **not be able to enable it from the Accessibility menu**.
 > 
-> BetterKeyNav does not persist any information that is on the screen and stays **strictly local**, and only uses Accessibility service to enable the interceptions.
+> DumbKeyNav does not persist any information that is on the screen and stays **strictly local**, and only uses Accessibility service to enable the interceptions.
 
 
 ## Motivation
+
+*From the author of the original project:*
+
 > *We are all born with the ultimate pointing device—our fingers*
 > *- Steve Jobs*
 
@@ -28,43 +29,46 @@ With the recent anti-doom scrolling revolution and the rising amount of Android 
 I hope with BetterKeyNav, we can start pushing for keypad navigation to be prioritized just as much as the touchscreen experience.
 
 ## Features
-BetterKeyNav runs as an Accessibility Service to enable the following navigation features:
 
-- 🏃 **Quick jump to elements**: press your Quick Jump key and every focusable element on screen gets a small
-  hint label. Press on the corresponding hint key to jump straight to that element. Can also assign a modifier key to hold to click on the element right away.
-  - **Hint style**: choose **Numbers** (0–9, 10 per page) or **Letters** (A–Z, up to 26 per page). The app
-    asks you on first launch, and you can change it later in settings. Letters works best on a full QWERTY
-    keyboard.
-  - Use DPad left and right keys to flip through the pages of labels.
-  - **Tap or hold a label**: choose whether a tap focuses or clicks (the modifier key does the
-    other), and whether holding the key long-presses the item or does the opposite of a tap.
-  - **Color and opacity**: pick the color of the labels and banners, and make them see-through
-    so they cover less of the app.
-- ✢ **D-pad remapping** *(needs Shizuku, see below)*: turn QWERTY keys into D-pad Up/Down/Left/Right/Select, for QWERTY phones like Titan series that don't have a real D-pad.
-- 👆 **OK as a real touch**: in the apps you pick, the OK key touches the focused item instead of clicking it (hold for a long press), for apps that ignore the normal click.
-- 🚫 **Touch lock**: long-press a key to block/unblock the touchscreen, turning your device closer to a traditional dumbphone.
-- ⌨️ **Input mode**: While you're typing in a text field, BetterKeyNav gets out of the way so keys type normally. Press Select/Enter on a field to start typing in it, and press Back (or move off the field) to go back to navigating.
-- **And more!**: Key shortcuts for pulling down notification panel/quick settings, forced focus highlights (some phones like Titan Pocket hide the normal focus ring :( ), with more features coming soon!
+The [guide](docs/guide.md) explains how to set up and use each one.
+
+- 🏃 **Quick Jump**: press a key and everything on screen gets a small label. Press a label's key to go straight to that item.
+  - Labels are **numbers** (up to 10 per page) or **letters** (up to 26), with D-pad left and right to change page.
+  - Choose whether a tap on a label focuses or clicks, and whether holding it long-presses. A modifier key does the opposite of a tap.
+  - **Real touch** clicks for apps that ignore normal ones, such as Telegram.
+  - Pick the **color and opacity** of labels and banners.
+- 👉 **Gesture grid**: tap, long-press, swipe, drag, zoom and twirl from the keypad, on a 3×4 grid laid out like its keys. It can stay open, so OK repeats the same gesture.
+- 👆 **OK as a real touch**: in the apps you pick, OK touches the selected item instead of clicking it. Hold it for a long press.
+- 🔲 **Focus highlight**: a border around the selected item, for phones that hide it.
+- ↕️ **Easier scrolling and jumping**: up and down scroll through items taller than the screen, and two keys jump to the first and last item.
+- 🚫 **Touch lock**: hold a key to block or unblock the touchscreen, turning your device closer to a traditional dumbphone.
+- ⌨️ **Input mode**: DumbKeyNav gets out of the way while you type. Press OK on a text field to start and Back to stop.
+- ✢ **D-pad remapping** *(needs Shizuku)*: turn keyboard keys into D-pad up, down, left, right and select, for QWERTY phones without a real D-pad, like the Titan series.
+- 🔔 **System shortcuts**: keys for the notification shade and quick settings.
+- 📱 **Per-app lists** for the focus highlight, touch lock and both kinds of real touch.
 
 ## Devices
 
-It's meant for phones with a hardware keypad or QWERTY keyboard. I've tested it on the following devices:
+It's meant for phones with a hardware keypad or QWERTY keyboard. The original project was tested on:
 
 - Unihertz Titan Pocket (Android 11)
 - Unihertz Titan 2 (Android 16)
 - Qin F21 running Dumbdroid (Android 14)
 
+The gesture grid, OK as a real touch and the new focus highlight have been tested on a Qin F21 (Android 14) only.
+
 It should run on Android 8.1 and newer, but other devices are less tested, and the OEM skin can change how focus behaves.
 
 ## Install
 
-1. Download the latest APK from [GitHub Releases](../../releases) and sideload it (or build it from source).
+1. Download [DumbKeyNav-1.0.0.apk](releases/DumbKeyNav-1.0.0.apk) and sideload it (or build it from source). If you have BetterKeyNav from the original project, uninstall it first: the two are signed with different keys.
 2. Open the app and pick a hint style when it asks.
-3. Tap the banner to open Accessibility settings, and turn on the BetterKeyNav service.
+3. Follow the steps at the top of the app to turn on the DumbKeyNav service in Accessibility settings.
+4. Set a Quick Jump key, then see the [guide](docs/guide.md) for the rest.
 
-## Shizuku (only needed for D-pad remapping)
+## Shizuku
 
-To enable D-Pad remapping, BetterKeyNav uses **Shizuku**, which you can install from [Shizuku's GitHub releases](https://github.com/RikkaApps/Shizuku/releases). **You only need Shizuku for D-pad remapping.** Every other feature works without it.
+D-pad remapping needs **Shizuku**, which you can install from [Shizuku's GitHub releases](https://github.com/RikkaApps/Shizuku/releases). Everything else works without it, with one exception: a short press of the touch lock key only reaches other apps through Shizuku.
 
 ## License
 

@@ -1,4 +1,7 @@
-# Agent instructions for BetterKeyNav
+# Agent instructions for DumbKeyNav
+
+DumbKeyNav is the app's name since 1.0.0. The code, the application id and the log tag keep the
+original name, BetterKeyNav.
 
 Guidance for any coding agent (Claude Code, Codex, Cursor, Gemini, etc.) working in this repo.
 

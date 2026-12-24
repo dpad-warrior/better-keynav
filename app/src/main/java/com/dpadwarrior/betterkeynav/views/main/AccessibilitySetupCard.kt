@@ -28,7 +28,7 @@ import com.dpadwarrior.betterkeynav.views.BetterKeyNavTheme
 import com.dpadwarrior.betterkeynav.views.dpadFocusHighlight
 
 private const val ENABLE_SERVICE_TEXT =
-    "Turn on BetterKeyNav in Accessibility settings to enable all its features."
+    "Turn on DumbKeyNav in Accessibility settings to enable all its features."
 
 /**
  * Shown while the accessibility service is off: a setup notice with a button to Accessibility

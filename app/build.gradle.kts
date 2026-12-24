@@ -41,7 +41,7 @@ android {
         minSdk = 27
         targetSdk = 36
         versionCode = computedVersionCode
-        versionName = "0.5.0-beta" // x-release-please-version
+        versionName = "1.0.0" // x-release-please-version
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

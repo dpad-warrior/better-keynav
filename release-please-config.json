@@ -4,7 +4,7 @@
       "release-type": "simple",
       "include-v-in-tag": true,
       "bump-minor-pre-major": true,
-      "prerelease": true,
+      "prerelease": false,
       "extra-files": [
         {
           "type": "generic",

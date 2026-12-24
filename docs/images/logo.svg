@@ -1,15 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- BetterKeyNav logo. Mirrors the launcher icon (app/src/main/res/drawable/ic_launcher_*.xml),
+<!-- DumbKeyNav logo. Mirrors the launcher icon (app/src/main/res/drawable/ic_launcher_*.xml),
      cropped to the 72dp visible area of the adaptive icon. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="128" height="128">
-  <rect x="18" y="18" width="72" height="72" rx="16" fill="#22466F"/>
-  <g transform="translate(0,-1) translate(54,55) scale(0.82) translate(-54,-55)">
-    <path transform="translate(0,3)" fill="#90A4AE" fill-rule="evenodd"
-          d="M24,54a30,30 0,1 0,60 0a30,30 0,1 0,-60 0zM39,54a15,15 0,1 0,30 0a15,15 0,1 0,-30 0z"/>
-    <path fill="#FFFFFF" fill-rule="evenodd"
-          d="M24,54a30,30 0,1 0,60 0a30,30 0,1 0,-60 0zM39,54a15,15 0,1 0,30 0a15,15 0,1 0,-30 0z"/>
-    <path fill="#90A4AE" d="M54,28L49,35H59zM54,80L49,73H59zM28,54L35,49V59zM80,54L73,49V59z"/>
-    <path transform="translate(0,2.5)" fill="#C79100" d="M42.5,54a11.5,11.5 0,1 0,23 0a11.5,11.5 0,1 0,-23 0z"/>
-    <path fill="#FFC107" d="M42.5,54a11.5,11.5 0,1 0,23 0a11.5,11.5 0,1 0,-23 0z"/>
-  </g>
+  <rect x="18" y="18" width="72" height="72" rx="16" fill="#EFEAE0"/>
+  <path fill="#2B3036" fill-rule="evenodd" d="M48,30h12a5,5 0 0 1 5,5v8h8a5,5 0 0 1 5,5v12a5,5 0 0 1 -5,5h-8v8a5,5 0 0 1 -5,5h-12a5,5 0 0 1 -5,-5v-8h-8a5,5 0 0 1 -5,-5v-12a5,5 0 0 1 5,-5h8v-8a5,5 0 0 1 5,-5zM46.5,54a7.5,7.5 0 1 0 15,0a7.5,7.5 0 1 0 -15,0z"/>
 </svg>

@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.0.0 (2026-12-24)
+
+First stable release, out of beta, with a new name: DumbKeyNav. The application id is still
+`com.dpadwarrior.betterkeynav`. This fork signs with its own key, so uninstall a BetterKeyNav from the original
+project before installing it.
+
+
+### Features
+
+* **gestures:** a 3×4 grid for taps, long presses, swipes and drags from the keypad (c2903c2)
+* **gestures:** zoom and twirl with the D-pad (d44ddb3)
+* **gestures:** keep the grid open to repeat a gesture with OK (faa70cc)
+* **ok button:** OK as a real touch on the focused item in the apps you pick, with a configurable OK key (c0c4163)
+* **settings:** the look of Android's own Settings, with lists to pick values from and the app's version at the bottom
+* new logo
+
+
+### Bug Fixes
+
+* **focus highlight:** faster, with a subtler border (43b670e)
+* **focus highlight:** the border no longer stays behind when the focus moves without notice, as when a launcher opens its app list (43b670e)
+
+
+### Documentation
+
+* a guide to every feature, in [docs/guide.md](docs/guide.md)
+
 ## [0.5.0-beta](https://github.com/dpad-warrior/better-keynav/compare/v0.4.0-beta...v0.5.0-beta) (2026-12-12)
 
 

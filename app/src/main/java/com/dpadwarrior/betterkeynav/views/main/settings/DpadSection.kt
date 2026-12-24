@@ -1,7 +1,5 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import com.dpadwarrior.betterkeynav.shizuku.ShizukuState
 
 /**
@@ -57,12 +55,10 @@ fun SectionScope.dpadRows(
                 stop = FocusStop.SHIZUKU_STATUS,
                 stops = stops,
                 title = "Requires Shizuku",
-                description = "Grant BetterKeyNav access to Shizuku to enable D-pad remapping",
+                description = "Press to grant DumbKeyNav access to Shizuku, for D-pad remapping",
                 onClick = { onAction(SettingsAction.RequestShizukuPermission) },
                 dimmed = dimmed
-            ) {
-                Text("Grant", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            }
+            )
         }
         ShizukuState.UNAVAILABLE -> row {
             SettingRow(

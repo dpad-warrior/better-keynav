@@ -1,20 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Single-color layer for Android 13+ themed icons: the ring with the arrows cut out, plus the
-     center button. Same geometry as ic_launcher_foreground. -->
+<!-- Single-color layer for Android 13+ themed icons. Same shape as ic_launcher_foreground. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:pivotX="54"
-        android:pivotY="55"
-        android:scaleX="0.82"
-        android:scaleY="0.82"
-        android:translateY="-1">
-        <path
-            android:fillColor="#FFFFFF"
-            android:fillType="evenOdd"
-            android:pathData="M24,54a30,30 0,1 0,60 0a30,30 0,1 0,-60 0zM39,54a15,15 0,1 0,30 0a15,15 0,1 0,-30 0zM54,28L49,35H59zM54,80L49,73H59zM28,54L35,49V59zM80,54L73,49V59zM42.5,54a11.5,11.5 0,1 0,23 0a11.5,11.5 0,1 0,-23 0z" />
-    </group>
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M48,30h12a5,5 0 0 1 5,5v8h8a5,5 0 0 1 5,5v12a5,5 0 0 1 -5,5h-8v8a5,5 0 0 1 -5,5h-12a5,5 0 0 1 -5,-5v-8h-8a5,5 0 0 1 -5,-5v-12a5,5 0 0 1 5,-5h8v-8a5,5 0 0 1 5,-5zM46.5,54a7.5,7.5 0 1 0 15,0a7.5,7.5 0 1 0 -15,0z" />
 </vector>

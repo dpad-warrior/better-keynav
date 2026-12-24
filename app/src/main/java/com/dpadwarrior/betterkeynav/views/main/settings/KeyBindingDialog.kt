@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -110,21 +109,12 @@ fun KeyBindingDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { onConfirm(capturedKeyCode) },
-                modifier = Modifier.dpadFocusHighlight().focusRequester(confirmFocusRequester)
-            ) {
-                Text("Set")
-            }
+            DialogButton("Set", { onConfirm(capturedKeyCode) }, Modifier.focusRequester(confirmFocusRequester))
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { onConfirm(null) }, modifier = Modifier.dpadFocusHighlight()) {
-                    Text("Clear")
-                }
-                TextButton(onClick = onDismiss, modifier = Modifier.dpadFocusHighlight()) {
-                    Text("Cancel")
-                }
+                DialogButton("Clear", { onConfirm(null) })
+                DialogButton("Cancel", onDismiss)
             }
         }
     )

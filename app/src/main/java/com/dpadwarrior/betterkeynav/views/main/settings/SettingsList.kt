@@ -1,20 +1,14 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
 import android.view.KeyEvent as AndroidKeyEvent
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
+import com.dpadwarrior.betterkeynav.BuildConfig
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
 import com.dpadwarrior.betterkeynav.accessibility.HintAction
 import com.dpadwarrior.betterkeynav.accessibility.HintHoldAction
@@ -52,16 +46,17 @@ fun SettingsList(
                 )
             }
             row {
-                SettingRow(
+                ChoiceRow(
                     stop = FocusStop.HINT_STYLE,
                     stops = stops,
                     title = "Hint style",
                     description = "Numbers for T9 keypads, Letters for QWERTY keyboards",
-                    onClick = { onAction(SettingsAction.SetHintStyle(state.quickJumpHintStyle.other)) },
+                    options = QuickJumpHintStyle.entries,
+                    selected = state.quickJumpHintStyle,
+                    label = { it.label },
+                    onSelect = { onAction(SettingsAction.SetHintStyle(it)) },
                     dimmed = dimmed
-                ) {
-                    ValueText(state.quickJumpHintStyle.label, QuickJumpHintStyle.entries.map { it.label })
-                }
+                )
             }
             row {
                 KeyBindingRow(
@@ -77,28 +72,30 @@ fun SettingsList(
                 )
             }
             row {
-                SettingRow(
+                ChoiceRow(
                     stop = FocusStop.HINT_TAP_ACTION,
                     stops = stops,
                     title = "Tap a label",
                     description = "What a quick press on a label does",
-                    onClick = { onAction(SettingsAction.SetHintTapAction(state.hintTapAction.opposite)) },
+                    options = listOf(HintAction.FOCUS, HintAction.CLICK),
+                    selected = state.hintTapAction,
+                    label = { it.label },
+                    onSelect = { onAction(SettingsAction.SetHintTapAction(it)) },
                     dimmed = dimmed
-                ) {
-                    ValueText(if (state.hintTapAction == HintAction.CLICK) "Click" else "Focus", listOf("Click", "Focus"))
-                }
+                )
             }
             row {
-                SettingRow(
+                ChoiceRow(
                     stop = FocusStop.HINT_HOLD_ACTION,
                     stops = stops,
                     title = "Hold a label",
                     description = "What holding the key on a label does",
-                    onClick = { onAction(SettingsAction.SetHintHoldAction(state.hintHoldAction.next)) },
+                    options = HintHoldAction.entries,
+                    selected = state.hintHoldAction,
+                    label = { it.label },
+                    onSelect = { onAction(SettingsAction.SetHintHoldAction(it)) },
                     dimmed = dimmed
-                ) {
-                    ValueText(state.hintHoldAction.label, HintHoldAction.entries.map { it.label })
-                }
+                )
             }
             row {
                 LinkRow(
@@ -115,40 +112,28 @@ fun SettingsList(
 
         SettingsSection(title = "Labels and banners") {
             row {
-                SettingRow(
+                ChoiceRow(
                     stop = FocusStop.OVERLAY_COLOR,
                     stops = stops,
                     title = "Color",
                     description = "Quick Jump labels and the banners at the top",
-                    onClick = { onAction(SettingsAction.SetOverlayColor(state.overlayStyle.color.next)) },
+                    options = OverlayColor.entries,
+                    selected = state.overlayStyle.color,
+                    label = { it.label },
+                    onSelect = { onAction(SettingsAction.SetOverlayColor(it)) },
                     dimmed = dimmed
-                ) {
-                    ValueText(state.overlayStyle.color.label, OverlayColor.entries.map { it.label })
-                }
+                )
             }
             row {
-                SettingRow(
+                ChoiceRow(
                     stop = FocusStop.OVERLAY_OPACITY,
                     stops = stops,
                     title = "Opacity",
                     description = "Lower lets the app show through. Text stays solid",
-                    onClick = { onAction(SettingsAction.SetOverlayOpacity(nextOpacity(state.overlayStyle.opacityPercent))) },
-                    dimmed = dimmed
-                ) {
-                    ValueText("${state.overlayStyle.opacityPercent}%", listOf("100%"))
-                }
-            }
-        }
-
-        SettingsSection(title = "Navigation") {
-            row {
-                KeyBindingRow(
-                    target = KeyBindingTarget.JUMP_TO_FIRST,
-                    state = state,
-                    stops = stops,
-                    title = "Jump to first",
-                    description = "Moves focus to the first item on screen",
-                    onEdit = onEdit,
+                    options = OverlayStyle.OPACITY_STEPS,
+                    selected = state.overlayStyle.opacityPercent,
+                    label = { "$it%" },
+                    onSelect = { onAction(SettingsAction.SetOverlayOpacity(it)) },
                     dimmed = dimmed
                 )
             }
@@ -300,6 +285,18 @@ fun SettingsList(
                 )
             }
         }
+
+        SettingsSection(title = "About") {
+            row {
+                SettingRow(
+                    stop = FocusStop.VERSION,
+                    stops = stops,
+                    title = "Version",
+                    description = BuildConfig.VERSION_NAME,
+                    onClick = {}
+                )
+            }
+        }
     }
 
     editing?.let { target ->
@@ -316,30 +313,12 @@ fun SettingsList(
     }
 }
 
-/**
- * A row's current value, shown on its right; pressing the row moves to the next value. Sized to
- * the widest of [allValues], so cycling through them never resizes the row or rewraps its text.
- */
-@Composable
-private fun ValueText(text: String, allValues: List<String>) {
-    Box(contentAlignment = Alignment.CenterEnd) {
-        // Invisible, just to take up the widest value's room.
-        for (value in allValues) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                modifier = Modifier.alpha(0f).clearAndSetSemantics {}
-            )
-        }
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1
-        )
+private val HintAction.label: String
+    get() = when (this) {
+        HintAction.FOCUS -> "Focus"
+        HintAction.CLICK -> "Click"
+        HintAction.LONG_CLICK -> "Long-press"
     }
-}
 
 private val HintHoldAction.label: String
     get() = when (this) {
@@ -348,32 +327,16 @@ private val HintHoldAction.label: String
         HintHoldAction.OPPOSITE -> "Opposite"
     }
 
-private val HintHoldAction.next: HintHoldAction
-    get() = HintHoldAction.entries[(ordinal + 1) % HintHoldAction.entries.size]
-
 private val OverlayColor.label: String
     get() = when (this) {
         OverlayColor.THEME -> "Theme"
         else -> name.lowercase().replaceFirstChar { it.uppercase() }
     }
 
-private val OverlayColor.next: OverlayColor
-    get() = OverlayColor.entries[(ordinal + 1) % OverlayColor.entries.size]
-
-/** The next opacity step down, wrapping back to 100%; an off-step value goes to the nearest below. */
-private fun nextOpacity(current: Int): Int =
-    OverlayStyle.OPACITY_STEPS.firstOrNull { it < current } ?: OverlayStyle.OPACITY_STEPS.first()
-
 private val QuickJumpHintStyle.label: String
     get() = when (this) {
         QuickJumpHintStyle.NUMBERS -> "Numbers"
         QuickJumpHintStyle.LETTERS -> "Letters"
-    }
-
-private val QuickJumpHintStyle.other: QuickJumpHintStyle
-    get() = when (this) {
-        QuickJumpHintStyle.NUMBERS -> QuickJumpHintStyle.LETTERS
-        QuickJumpHintStyle.LETTERS -> QuickJumpHintStyle.NUMBERS
     }
 
 fun appFilterSummary(mode: AppFilterMode, count: Int): String = when {
