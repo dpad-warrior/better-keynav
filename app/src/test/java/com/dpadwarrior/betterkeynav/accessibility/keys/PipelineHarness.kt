@@ -12,6 +12,7 @@ import com.dpadwarrior.betterkeynav.accessibility.MutableKeySettings
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpOverlay
 import com.dpadwarrior.betterkeynav.accessibility.ScreenNode
 import com.dpadwarrior.betterkeynav.accessibility.StatusToast
+import com.dpadwarrior.betterkeynav.accessibility.SwipeDirection
 import com.dpadwarrior.betterkeynav.accessibility.TouchBlocker
 import com.dpadwarrior.betterkeynav.accessibility.appconfigs.AppAccessibilityConfig.ElementType
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintBounds
@@ -125,6 +126,7 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
     var imeVisible = false
     val overrides = mutableMapOf<ElementType, FakeNode>()
     val globalActions = mutableListOf<Int>()
+    val swipes = mutableListOf<SwipeDirection>()
 
     override fun activeRoot() = root
     override fun isImeVisible() = imeVisible
@@ -133,6 +135,11 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
     )
 
     override fun elementOverride(elementType: ElementType, root: ScreenNode) = overrides[elementType]
+
+    override fun performSwipe(root: ScreenNode, direction: SwipeDirection): Boolean {
+        swipes += direction
+        return true
+    }
 
     override fun performGlobalAction(action: Int): Boolean {
         globalActions += action
@@ -156,6 +163,7 @@ private data class FakeKey(
     override val action: Int,
     override val keyCode: Int,
     override val metaState: Int,
+    override val repeatCount: Int = 0,
 ) : KeyInput {
     override val deviceId = 1
     override val unicodeChar = FakeKeyboard.char(keyCode)?.code ?: 0
@@ -319,6 +327,10 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
         if (keyCode == KeyEvent.KEYCODE_ALT_LEFT) metaState = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
         return pipeline.onKeyEvent(FakeKey(KeyEvent.ACTION_DOWN, keyCode, metaState))
     }
+
+    /** An auto-repeat of a held key. */
+    fun repeat(keyCode: Int, count: Int): Boolean =
+        pipeline.onKeyEvent(FakeKey(KeyEvent.ACTION_DOWN, keyCode, metaState, repeatCount = count))
 
     fun up(keyCode: Int): Boolean {
         if (keyCode == KeyEvent.KEYCODE_ALT_LEFT) metaState = 0

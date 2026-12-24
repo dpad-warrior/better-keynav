@@ -66,6 +66,22 @@ class KeyConflictsTest {
     }
 
     @Test
+    fun `a swipe key clashes with another binding on the same key`() {
+        val bindings = mapOf(
+            KeyBindingTarget.SWIPE_UP to KeyEvent.KEYCODE_W,
+            KeyBindingTarget.JUMP_TO_FIRST to KeyEvent.KEYCODE_W,
+            KeyBindingTarget.SWIPE_DOWN to KeyEvent.KEYCODE_S
+        )
+        assertEquals(
+            mapOf(
+                KeyBindingTarget.JUMP_TO_FIRST to KeyBindingTarget.SWIPE_UP,
+                KeyBindingTarget.SWIPE_UP to KeyBindingTarget.JUMP_TO_FIRST
+            ),
+            KeyConflicts.find(bindings)
+        )
+    }
+
+    @Test
     fun `three actions on one key each point at the first other one`() {
         val bindings = mapOf(
             KeyBindingTarget.QUICK_JUMP to KeyEvent.KEYCODE_SPACE,

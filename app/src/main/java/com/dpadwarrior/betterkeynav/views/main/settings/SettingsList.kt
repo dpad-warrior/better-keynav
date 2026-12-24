@@ -152,6 +152,53 @@ fun SettingsList(
             }
         }
 
+        SettingsSection(title = "Gestures") {
+            row {
+                KeyBindingRow(
+                    target = KeyBindingTarget.SWIPE_UP,
+                    state = state,
+                    stops = stops,
+                    title = "Swipe up",
+                    description = "Swipes up inside the focused element",
+                    onEdit = onEdit,
+                    dimmed = dimmed
+                )
+            }
+            row {
+                KeyBindingRow(
+                    target = KeyBindingTarget.SWIPE_DOWN,
+                    state = state,
+                    stops = stops,
+                    title = "Swipe down",
+                    description = "Swipes down inside the focused element",
+                    onEdit = onEdit,
+                    dimmed = dimmed
+                )
+            }
+            row {
+                KeyBindingRow(
+                    target = KeyBindingTarget.SWIPE_LEFT,
+                    state = state,
+                    stops = stops,
+                    title = "Swipe left",
+                    description = "Swipes left inside the focused element",
+                    onEdit = onEdit,
+                    dimmed = dimmed
+                )
+            }
+            row {
+                KeyBindingRow(
+                    target = KeyBindingTarget.SWIPE_RIGHT,
+                    state = state,
+                    stops = stops,
+                    title = "Swipe right",
+                    description = "Swipes right inside the focused element",
+                    onEdit = onEdit,
+                    dimmed = dimmed
+                )
+            }
+        }
+
         SettingsSection(title = "D-pad remapping") {
             dpadRows(state = state, stops = stops, onAction = onAction, onEdit = onEdit, dimmed = dimmed)
         }

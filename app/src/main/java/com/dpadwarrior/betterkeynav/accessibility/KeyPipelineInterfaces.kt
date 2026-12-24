@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 interface KeyInput {
     val action: Int
     val keyCode: Int
+    val repeatCount: Int
     val metaState: Int
     val deviceId: Int
     val unicodeChar: Int
@@ -60,6 +61,12 @@ interface KeyScreen {
     fun elementOverride(elementType: AppAccessibilityConfig.ElementType, root: ScreenNode): ScreenNode?
 
     fun performGlobalAction(action: Int): Boolean
+
+    /**
+     * Swipes inside the focused element under [root], or an ancestor big enough to swipe in.
+     * Returns false if nothing was dispatched (no focused element, no usable area).
+     */
+    fun performSwipe(root: ScreenNode, direction: SwipeDirection): Boolean
 }
 
 /** Facts about the hardware keyboard. */
@@ -126,6 +133,10 @@ interface KeySettings {
     val touchLockKeyCode: Int?
     val touchLockAppFilterMode: AppFilterMode
     val touchLockAppList: Set<String>
+    val swipeUpKeyCode: Int?
+    val swipeDownKeyCode: Int?
+    val swipeLeftKeyCode: Int?
+    val swipeRightKeyCode: Int?
     val dpadUpKeyCode: Int?
     val dpadDownKeyCode: Int?
     val dpadLeftKeyCode: Int?
@@ -150,6 +161,10 @@ class MutableKeySettings(private val capturingKey: () -> Boolean = { false }) : 
     @Volatile override var touchLockKeyCode: Int? = null
     @Volatile override var touchLockAppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED
     @Volatile override var touchLockAppList: Set<String> = emptySet()
+    @Volatile override var swipeUpKeyCode: Int? = null
+    @Volatile override var swipeDownKeyCode: Int? = null
+    @Volatile override var swipeLeftKeyCode: Int? = null
+    @Volatile override var swipeRightKeyCode: Int? = null
     @Volatile override var dpadUpKeyCode: Int? = null
     @Volatile override var dpadDownKeyCode: Int? = null
     @Volatile override var dpadLeftKeyCode: Int? = null

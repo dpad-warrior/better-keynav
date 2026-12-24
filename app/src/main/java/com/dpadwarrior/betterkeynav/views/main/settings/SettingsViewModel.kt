@@ -47,6 +47,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         state.copy(clickModifierKeyCode = clickModifierKeyCode)
     }.combine(prefs.touchLockKeyCode) { state, touchLockKeyCode ->
         state.copy(touchLockKeyCode = touchLockKeyCode)
+    }.combine(prefs.swipeUpKeyCode) { state, swipeUp ->
+        state.copy(swipeUp = swipeUp)
+    }.combine(prefs.swipeDownKeyCode) { state, swipeDown ->
+        state.copy(swipeDown = swipeDown)
+    }.combine(prefs.swipeLeftKeyCode) { state, swipeLeft ->
+        state.copy(swipeLeft = swipeLeft)
+    }.combine(prefs.swipeRightKeyCode) { state, swipeRight ->
+        state.copy(swipeRight = swipeRight)
     }.combine(prefs.touchLockAppFilterMode) { state, mode ->
         state.copy(touchLockAppFilterMode = mode)
     }.combine(prefs.touchLockAppList) { state, packages ->
@@ -140,6 +148,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             KeyBindingTarget.JUMP_TO_FIRST -> prefs.setJumpToFirstKeyCode(keyCode)
             KeyBindingTarget.JUMP_TO_LAST -> prefs.setJumpToLastKeyCode(keyCode)
             KeyBindingTarget.TOUCH_LOCK -> prefs.setTouchLockKeyCode(keyCode)
+            KeyBindingTarget.SWIPE_UP -> prefs.setSwipeUpKeyCode(keyCode)
+            KeyBindingTarget.SWIPE_DOWN -> prefs.setSwipeDownKeyCode(keyCode)
+            KeyBindingTarget.SWIPE_LEFT -> prefs.setSwipeLeftKeyCode(keyCode)
+            KeyBindingTarget.SWIPE_RIGHT -> prefs.setSwipeRightKeyCode(keyCode)
             KeyBindingTarget.DPAD_UP -> prefs.setDpadUpKeyCode(keyCode)
             KeyBindingTarget.DPAD_DOWN -> prefs.setDpadDownKeyCode(keyCode)
             KeyBindingTarget.DPAD_LEFT -> prefs.setDpadLeftKeyCode(keyCode)

@@ -524,6 +524,15 @@ class KeyPipeline(
                 return false
             }
 
+            // Swipe bindings: Quick Jump is modal and returned earlier, Input Mode and System UI
+            // text fields above. Nothing is dispatched while touch lock is engaged or the
+            // on-screen keyboard is up (so real typing isn't hijacked); the key then falls
+            // through to the rest of the pipeline.
+            if (!imeVisible && !touchLockEngaged && handleSwipeKey(event, rootNode)) {
+                rootNode.recycle()
+                return true
+            }
+
             // Dpad-remap keys never type a literal character - a mapped physical key always
             // substitutes a synthetic dpad key event, so there's no "let it type normally" case
             // to preserve, and no on-screen-keyboard detection needed here (that detection is
@@ -635,6 +644,27 @@ class KeyPipeline(
         }
 
         return false
+    }
+
+    private fun swipeDirectionFor(keyCode: Int): SwipeDirection? = when (keyCode) {
+        settings.swipeUpKeyCode -> SwipeDirection.UP
+        settings.swipeDownKeyCode -> SwipeDirection.DOWN
+        settings.swipeLeftKeyCode -> SwipeDirection.LEFT
+        settings.swipeRightKeyCode -> SwipeDirection.RIGHT
+        else -> null
+    }
+
+    /**
+     * Swipe bindings: a press dispatches one swipe inside the focused element. The DOWN, its
+     * repeats and the UP are all consumed, but only the first DOWN dispatches. Returns true if
+     * [event] was a swipe key.
+     */
+    private fun handleSwipeKey(event: KeyInput, rootNode: ScreenNode): Boolean {
+        val direction = swipeDirectionFor(event.keyCode) ?: return false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            screen.performSwipe(rootNode, direction)
+        }
+        return true
     }
 
     private fun dpadKeyEventFor(keyCode: Int): Int? = when (keyCode) {

@@ -199,6 +199,10 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
             settings.touchLockKeyCode = keyCode
             if (changed) pipeline.onTouchLockKeyRebound()
         } }
+        serviceScope.launch { prefs.swipeUpKeyCode.collect { settings.swipeUpKeyCode = it } }
+        serviceScope.launch { prefs.swipeDownKeyCode.collect { settings.swipeDownKeyCode = it } }
+        serviceScope.launch { prefs.swipeLeftKeyCode.collect { settings.swipeLeftKeyCode = it } }
+        serviceScope.launch { prefs.swipeRightKeyCode.collect { settings.swipeRightKeyCode = it } }
         serviceScope.launch { prefs.dpadUpKeyCode.collect { settings.dpadUpKeyCode = it } }
         serviceScope.launch { prefs.dpadDownKeyCode.collect { settings.dpadDownKeyCode = it } }
         serviceScope.launch { prefs.dpadLeftKeyCode.collect { settings.dpadLeftKeyCode = it } }
