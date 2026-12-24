@@ -5,6 +5,10 @@
 </p>
 
 Utility tool that provides key bindings and other helpful interceptions to make pure keypad navigation in Android apps more feasible in today's touchscreen-driven world.
+
+> [!NOTE]
+> This is a fork of [dpad-warrior/better-keynav](https://github.com/dpad-warrior/better-keynav), the original BetterKeyNav project by [dpad-warrior](https://github.com/dpad-warrior).
+
 > **Beta:** this is a public beta. Expect some rough edges and potential instabilities, and expect settings to change between releases.
 
 > [!IMPORTANT]
