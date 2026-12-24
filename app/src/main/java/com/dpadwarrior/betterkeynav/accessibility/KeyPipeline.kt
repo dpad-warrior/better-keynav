@@ -50,6 +50,11 @@ class KeyPipeline(
 
         // Guards the ancestor walk against a malformed (cyclic) node tree.
         private const val MAX_ANCESTOR_DEPTH = 100
+
+        private val PHONE_KEYS = setOf(
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE,
+            KeyEvent.KEYCODE_CALL, KeyEvent.KEYCODE_ENDCALL, KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_HEADSETHOOK,
+        )
     }
 
     // A focused input element has two states:
@@ -155,6 +160,17 @@ class KeyPipeline(
     private var gestureRecorder: GestureRecorder? = null
     private var gestureGrid: GestureGrid? = null
     private var gestureTriggerHeld = false
+
+    // Keeping the grid open ([keepGestureGridOpen]): the gesture just run stays, for OK to repeat,
+    // until the next grid key starts a new one. A repeat asked for while it's still running waits
+    // for its end, since a new gesture would cut it short.
+    private var gestureHasRun = false
+    private var gestureRunning = false
+    private var gestureRepeatWaiting = false
+
+    // Without a gesture key nothing could close the grid, so then it doesn't stay open.
+    private val keepGestureGridOpen: Boolean
+        get() = settings.gestureKeepOpen && settings.gestureKeyCode != null
 
     // The grid key last pressed, while it's down: held past the long-press timeout it turns a tap
     // into a long press, or a swipe into a slow drag.
@@ -494,6 +510,8 @@ class KeyPipeline(
             if (isSystemUiTextFieldFocused()) {
                 Log.d("BetterKeyNav", "Gesture grid closed: System UI text field focused")
                 exitGesture()
+            } else if (passesOpenGestureGrid(event.keyCode)) {
+                return false
             } else {
                 handleGestureKeyEvent(event)
                 return true
@@ -1308,6 +1326,7 @@ class KeyPipeline(
         gestureGrid = GestureGrid(screen.gestureArea(rootNode))
         gestureRecorder = GestureRecorder()
         gestureTriggerHeld = true
+        gestureRunning = false
         refreshGestureOverlay()
         Log.d("BetterKeyNav", "Gesture grid opened")
     }
@@ -1318,7 +1337,32 @@ class KeyPipeline(
         gestureRecorder = null
         gestureGrid = null
         gestureTriggerHeld = false
+        gestureHasRun = false
+        gestureRepeatWaiting = false
         gestureOverlay.hide()
+    }
+
+    /** Volume and call keys keep working under a grid that stays open, unless they have a job in it. */
+    private fun passesOpenGestureGrid(keyCode: Int): Boolean =
+        keepGestureGridOpen && keyCode in PHONE_KEYS && keyCode != settings.gestureKeyCode &&
+            !isConfirmKey(keyCode) &&
+            !isRemappedDpadKey(keyCode, settings.dpadUpKeyCode) &&
+            !isRemappedDpadKey(keyCode, settings.dpadDownKeyCode) &&
+            !isRemappedDpadKey(keyCode, settings.dpadLeftKeyCode) &&
+            !isRemappedDpadKey(keyCode, settings.dpadRightKeyCode)
+
+    /** The recorder for the next key typed: a new one if its gesture has already run. */
+    private fun recorderForTyping(current: GestureRecorder): GestureRecorder {
+        if (!gestureHasRun) return current
+        return resetGesture()
+    }
+
+    private fun resetGesture(): GestureRecorder {
+        longPressTimer.cancel(gestureHoldRunnable)
+        gestureHeldKey = null
+        gestureHasRun = false
+        gestureRepeatWaiting = false
+        return GestureRecorder().also { gestureRecorder = it }
     }
 
     private fun handleGestureKeyEvent(event: KeyInput) {
@@ -1343,6 +1387,18 @@ class KeyPipeline(
         }
         if (event.action != KeyEvent.ACTION_DOWN) return
 
+        if (keepGestureGridOpen) {
+            if (event.keyCode == trigger) {
+                Log.d("BetterKeyNav", "Gesture grid closed via its key")
+                exitGesture()
+                return
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                resetGesture()
+                refreshGestureOverlay()
+                return
+            }
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             Log.d("BetterKeyNav", "Gesture grid cancelled via back")
             exitGesture()
@@ -1355,7 +1411,7 @@ class KeyPipeline(
         }
         val cell = gestureCellFor(event)
         if (cell != null) {
-            recorder.addCell(cell)
+            recorderForTyping(recorder).addCell(cell)
             longPressTimer.cancel(gestureHoldRunnable)
             gestureHeldKey = event.keyCode
             longPressTimer.schedule(gestureHoldRunnable)
@@ -1366,13 +1422,13 @@ class KeyPipeline(
         val keyCode = event.keyCode
         when {
             keyCode == KeyEvent.KEYCODE_DPAD_UP || isRemappedDpadKey(keyCode, settings.dpadUpKeyCode) ->
-                recorder.addZoom(zoomIn = true)
+                recorderForTyping(recorder).addZoom(zoomIn = true)
             keyCode == KeyEvent.KEYCODE_DPAD_DOWN || isRemappedDpadKey(keyCode, settings.dpadDownKeyCode) ->
-                recorder.addZoom(zoomIn = false)
+                recorderForTyping(recorder).addZoom(zoomIn = false)
             keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || isRemappedDpadKey(keyCode, settings.dpadRightKeyCode) ->
-                recorder.addTurn(clockwise = true)
+                recorderForTyping(recorder).addTurn(clockwise = true)
             keyCode == KeyEvent.KEYCODE_DPAD_LEFT || isRemappedDpadKey(keyCode, settings.dpadLeftKeyCode) ->
-                recorder.addTurn(clockwise = false)
+                recorderForTyping(recorder).addTurn(clockwise = false)
             else -> return
         }
         refreshGestureOverlay()
@@ -1406,7 +1462,51 @@ class KeyPipeline(
         else -> (if (count > 0) positive else negative) + if (abs(count) > 1) " ×${abs(count)}" else ""
     }
 
+    /** Runs the gesture and leaves the grid open with it, for OK to run it again. */
+    private fun runGestureAndKeepOpen() {
+        // Settled now: letting go of a key still down must not change or run it.
+        longPressTimer.cancel(gestureHoldRunnable)
+        gestureHeldKey = null
+        gestureTriggerHeld = false
+        if (gestureRunning) {
+            gestureRepeatWaiting = true
+            return
+        }
+        val recorder = gestureRecorder ?: return
+        // The app may have changed since the grid opened. Never over System UI, as when opening.
+        val root = screen.activeRoot()
+        val area = root?.takeIf { it.packageName?.toString() != SYSTEM_UI_PACKAGE }?.let(screen::gestureArea)
+        root?.recycle()
+        if (area == null) {
+            statusToast.show("Gestures are off here")
+            return
+        }
+        val grid = GestureGrid(area).also { gestureGrid = it }
+        val plan = recorder.plan(grid)
+        if (plan != null && touchBlockingActive) {
+            statusToast.show("Gestures are off while touch is locked")
+        } else if (plan != null) {
+            gestureHasRun = true
+            gestureRunning = true
+            val performed = screen.performGesture(plan, ::onGestureFinished)
+            if (!performed) gestureRunning = false
+            Log.d("BetterKeyNav", "Gesture ${plan.name} performed, grid kept open: $performed")
+        }
+        refreshGestureOverlay()
+    }
+
+    private fun onGestureFinished() {
+        gestureRunning = false
+        if (!gestureRepeatWaiting) return
+        gestureRepeatWaiting = false
+        runGestureAndKeepOpen()
+    }
+
     private fun runGesture() {
+        if (keepGestureGridOpen) {
+            runGestureAndKeepOpen()
+            return
+        }
         val plan = gestureGrid?.let { grid -> gestureRecorder?.plan(grid) }
         // The grid comes down first: it lets touches through, but shouldn't be on screen.
         exitGesture()
@@ -1425,8 +1525,12 @@ class KeyPipeline(
         val keyName = settings.gestureKeyCode?.let { keyboard.keyName(it) } ?: "the gesture key"
         val plan = recorder.plan(grid)
         val title = plan?.let { "Gesture: ${it.name.lowercase()}" } ?: "Gesture grid"
-        val detail = if (gestureTriggerHeld) "release $keyName to run  ·  Back cancels"
-            else "OK or $keyName to run  ·  Back cancels"
+        val detail = when {
+            keepGestureGridOpen && gestureTriggerHeld -> "release $keyName to run  ·  Back clears"
+            keepGestureGridOpen -> "OK runs  ·  $keyName closes  ·  Back clears"
+            gestureTriggerHeld -> "release $keyName to run  ·  Back cancels"
+            else -> "OK or $keyName to run  ·  Back cancels"
+        }
         val twoFinger = plan as? GesturePlan.TwoFinger
         // Two fingers draw their own paths instead of the one that led to their center.
         val path = if (twoFinger != null) emptyList() else recorder.points(grid)

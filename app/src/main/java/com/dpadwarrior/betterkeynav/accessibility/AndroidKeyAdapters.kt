@@ -173,7 +173,7 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
         return bounds?.takeUnless { it.isEmpty } ?: activeRoot.boundsInScreen()
     }
 
-    override fun performGesture(plan: GesturePlan): Boolean {
+    override fun performGesture(plan: GesturePlan, onFinished: () -> Unit): Boolean {
         val builder = GestureDescription.Builder()
         when (plan) {
             is GesturePlan.Tap -> builder.addStroke(stroke(listOf(plan.point), 0, TAP_MS))
@@ -196,7 +196,11 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
                     .addStroke(stroke(plan.second, 0, duration))
             }
         }
-        return service.dispatchGesture(builder.build(), null, null)
+        val callback = object : AccessibilityService.GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) = onFinished()
+            override fun onCancelled(gestureDescription: GestureDescription?) = onFinished()
+        }
+        return service.dispatchGesture(builder.build(), callback, null)
     }
 
     private fun stroke(points: List<GesturePoint>, startMs: Long, durationMs: Long): GestureDescription.StrokeDescription {

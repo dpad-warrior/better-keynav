@@ -14,6 +14,7 @@ import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
 sealed class SettingsAction {
     data class SetAppEnabled(val enabled: Boolean) : SettingsAction()
     data class SetFocusHighlight(val enabled: Boolean) : SettingsAction()
+    data class SetGestureKeepOpen(val enabled: Boolean) : SettingsAction()
     data class SetScrollTallFocus(val enabled: Boolean) : SettingsAction()
     data class SetDpadMode(val enabled: Boolean) : SettingsAction()
     data class SetHintStyle(val style: QuickJumpHintStyle) : SettingsAction()

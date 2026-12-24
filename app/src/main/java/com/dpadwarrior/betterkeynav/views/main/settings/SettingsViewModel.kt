@@ -63,6 +63,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         state.copy(okTouchAppList = packages)
     }.combine(prefs.gestureKeyCode) { state, gestureKeyCode ->
         state.copy(gestureKeyCode = gestureKeyCode)
+    }.combine(prefs.isGestureKeepOpen) { state, gestureKeepOpen ->
+        state.copy(gestureKeepOpen = gestureKeepOpen)
     }.combine(prefs.touchLockKeyCode) { state, touchLockKeyCode ->
         state.copy(touchLockKeyCode = touchLockKeyCode)
     }.combine(prefs.touchLockAppFilterMode) { state, mode ->
@@ -111,6 +113,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         when (action) {
             is SettingsAction.SetAppEnabled -> launch { prefs.setAppEnabled(action.enabled) }
             is SettingsAction.SetFocusHighlight -> launch { prefs.setFocusHighlightEnabled(action.enabled) }
+            is SettingsAction.SetGestureKeepOpen -> launch { prefs.setGestureKeepOpen(action.enabled) }
             is SettingsAction.SetScrollTallFocus -> launch { prefs.setScrollTallFocusEnabled(action.enabled) }
             is SettingsAction.SetDpadMode -> launch { prefs.setDpadModeEnabled(action.enabled) }
             is SettingsAction.SetHintStyle -> setQuickJumpHintStyle(action.style)

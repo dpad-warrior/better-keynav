@@ -83,7 +83,7 @@ interface KeyScreen {
     fun gestureArea(activeRoot: ScreenNode): HintBounds
 
     /** Performs [plan] with a real touch. Returns false if it couldn't be dispatched. */
-    fun performGesture(plan: GesturePlan): Boolean
+    fun performGesture(plan: GesturePlan, onFinished: () -> Unit = {}): Boolean
 }
 
 /** Facts about the hardware keyboard. */
@@ -174,6 +174,9 @@ interface KeySettings {
 
     /** Opens the gesture grid: hold it and type a path, or tap it and confirm with OK. */
     val gestureKeyCode: Int?
+
+    /** Leaves the grid open after a gesture, for OK to repeat it; only the gesture key closes it. */
+    val gestureKeepOpen: Boolean
     val touchLockKeyCode: Int?
     val touchLockAppFilterMode: AppFilterMode
     val touchLockAppList: Set<String>
@@ -206,6 +209,7 @@ class MutableKeySettings(private val capturingKey: () -> Boolean = { false }) : 
     @Volatile override var okTouchAppFilterMode = AppFilterMode.ONLY_SELECTED
     @Volatile override var okTouchAppList: Set<String> = emptySet()
     @Volatile override var gestureKeyCode: Int? = null
+    @Volatile override var gestureKeepOpen = false
     @Volatile override var touchLockKeyCode: Int? = null
     @Volatile override var touchLockAppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED
     @Volatile override var touchLockAppList: Set<String> = emptySet()

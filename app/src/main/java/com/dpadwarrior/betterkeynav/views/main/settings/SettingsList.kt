@@ -259,6 +259,17 @@ fun SettingsList(
                     dimmed = dimmed
                 )
             }
+            row {
+                SettingRow(
+                    stop = FocusStop.GESTURE_KEEP_OPEN,
+                    stops = stops,
+                    title = "Keep grid open",
+                    description = "OK repeats the same gesture until you type another. Only the grid key closes the grid",
+                    checked = state.gestureKeepOpen,
+                    onClick = { onAction(SettingsAction.SetGestureKeepOpen(!state.gestureKeepOpen)) },
+                    dimmed = dimmed
+                )
+            }
         }
 
         SettingsSection(title = "D-pad remapping") {

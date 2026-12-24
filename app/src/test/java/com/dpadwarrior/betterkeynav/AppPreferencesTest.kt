@@ -17,7 +17,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -95,5 +97,12 @@ class AppPreferencesTest {
 
         assertNull(preferences.okKeyCode.first())
         assertEquals(setOf("com.example.app"), preferences.okTouchAppList.first())
+    }
+
+    @Test
+    fun `the gesture grid closes after a gesture unless told to stay open`() = runBlocking {
+        assertFalse(preferences.isGestureKeepOpen.first())
+        preferences.setGestureKeepOpen(true)
+        assertTrue(preferences.isGestureKeepOpen.first())
     }
 }

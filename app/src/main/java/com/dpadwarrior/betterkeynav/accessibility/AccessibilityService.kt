@@ -216,6 +216,7 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
         serviceScope.launch { prefs.okTouchAppFilterMode.collect { settings.okTouchAppFilterMode = it } }
         serviceScope.launch { prefs.okTouchAppList.collect { settings.okTouchAppList = it } }
         serviceScope.launch { prefs.gestureKeyCode.collect { settings.gestureKeyCode = it } }
+        serviceScope.launch { prefs.isGestureKeepOpen.collect { settings.gestureKeepOpen = it } }
         serviceScope.launch { prefs.touchLockAppFilterMode.collect {
             settings.touchLockAppFilterMode = it
             pipeline.onTouchLockFilterChanged()

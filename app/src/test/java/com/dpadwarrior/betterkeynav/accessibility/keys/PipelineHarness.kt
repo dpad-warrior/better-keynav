@@ -174,10 +174,18 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
 
     override fun gestureArea(activeRoot: ScreenNode) = gestureArea
 
-    override fun performGesture(plan: GesturePlan): Boolean {
+    /** Gestures take time: set to false to finish them by hand with [finishGesture]. */
+    var gesturesFinishAtOnce = true
+    private var gestureFinished: () -> Unit = {}
+
+    override fun performGesture(plan: GesturePlan, onFinished: () -> Unit): Boolean {
         gestures += plan
+        gestureFinished = onFinished
+        if (gesturesFinishAtOnce) onFinished()
         return true
     }
+
+    fun finishGesture() = gestureFinished()
 }
 
 /** A keyboard whose letter and number keys type what they say. */

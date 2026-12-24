@@ -48,6 +48,7 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
     private val OK_TOUCH_APP_FILTER_MODE = stringPreferencesKey("ok_touch_app_filter_mode")
     private val OK_TOUCH_APP_LIST = stringSetPreferencesKey("ok_touch_app_list")
     private val GESTURE_KEY_CODE = intPreferencesKey("gesture_key_code")
+    private val GESTURE_KEEP_OPEN = booleanPreferencesKey("gesture_keep_open")
     private val TOUCH_LOCK_KEY_CODE = intPreferencesKey("touch_lock_key_code")
     private val TOUCH_LOCK_APP_FILTER_MODE = stringPreferencesKey("touch_lock_app_filter_mode")
     private val TOUCH_LOCK_APP_LIST = stringSetPreferencesKey("touch_lock_app_list")
@@ -163,6 +164,9 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
     val gestureKeyCode: Flow<Int?> =
         dataStore.data.map { prefs -> prefs[GESTURE_KEY_CODE]?.takeIf { it != NO_BINDING } }
 
+    val isGestureKeepOpen: Flow<Boolean> =
+        dataStore.data.map { prefs -> prefs[GESTURE_KEEP_OPEN] ?: false }
+
     val touchLockKeyCode: Flow<Int?> =
         dataStore.data.map { prefs -> prefs[TOUCH_LOCK_KEY_CODE]?.takeIf { it != NO_BINDING } }
 
@@ -276,6 +280,10 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setOkTouchAppList(packages: Set<String>) {
         dataStore.edit { prefs -> prefs[OK_TOUCH_APP_LIST] = packages }
+    }
+
+    suspend fun setGestureKeepOpen(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[GESTURE_KEEP_OPEN] = enabled }
     }
 
     suspend fun setGestureKeyCode(keyCode: Int?) {

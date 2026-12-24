@@ -29,6 +29,7 @@ enum class FocusStop {
     TOUCH_LOCK_KEY,
     TOUCH_LOCK_APPS,
     GESTURE_KEY,
+    GESTURE_KEEP_OPEN,
     DPAD_MODE,
     SHIZUKU_STATUS,
     DPAD_UP,

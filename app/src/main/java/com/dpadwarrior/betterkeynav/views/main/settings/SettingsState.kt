@@ -30,6 +30,7 @@ data class SettingsState(
     val okTouchAppList: Set<String> = emptySet(),
     val touchLockKeyCode: Int? = null,
     val gestureKeyCode: Int? = null,
+    val gestureKeepOpen: Boolean = false,
     val touchLockAppFilterMode: AppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED,
     val touchLockAppList: Set<String> = emptySet(),
     val dpadUp: Int? = null,
