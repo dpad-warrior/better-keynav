@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.0 (2026-12-26)
+
+
+### Features
+
+* **pointer:** an arrow you move with the D-pad, tap with OK and scroll with 2, 4, 6 and 8, with settings for speed and acceleration
+* **keys:** a press and a hold of the same key can do two different things
+* **calls:** pause during phone calls, so your keys reach the call. It can be turned off
+* **backup:** save the settings to a file and restore them
+* **settings:** split into pages, with an icon for each one and the key that starts each feature on the main screen
+
+
+### Bug Fixes
+
+* **settings:** the key that jumps to the first item can be set again. Its row was missing in 1.0.0
+
 ## 1.0.0 (2026-12-24)
 
 First stable release, out of beta, with a new name: DumbKeyNav. The application id is still
