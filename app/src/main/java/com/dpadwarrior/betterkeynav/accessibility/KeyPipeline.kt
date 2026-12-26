@@ -194,6 +194,8 @@ class KeyPipeline(
         trackSwipeModifier(event)
 
         if (endHeldGesture(event)) return true
+        // Before the gates below: the app never got this shortcut's DOWN, so it must not get the UP.
+        if (endShortcutPress(event)) return true
 
         // Pass all keys through when the app is disabled.
         if (!settings.appEnabled) {
@@ -217,6 +219,8 @@ class KeyPipeline(
     fun onWindowsChanged() {
         if (settings.appEnabled) syncInputModeWithIme()
         if (touchLockEngaged) refreshTouchLockForApp()
+        // The shade closed by other means (swipe, Back): the next press starts the cycle over.
+        if (shadeStep != null && !screen.isShadeOpen()) shadeStep = null
     }
 
     fun onWindowStateChanged() {
@@ -335,9 +339,17 @@ class KeyPipeline(
         else -> wasHeld
     }
 
-    /** The clear modifier, or null when unbound. Ignored if it's the same key as the hide key. */
-    private fun activeClearModifier(): Int? =
-        settings.clearModifierKeyCode?.takeIf { it != settings.dismissHeadsUpKeyCode }
+    /**
+     * The clear modifier, or null when unbound. Ignored if it's the hide key, or shares its
+     * meta state (Shift left and right): pressing the hide key would then hold the modifier.
+     */
+    private fun activeClearModifier(): Int? {
+        val clear = settings.clearModifierKeyCode ?: return null
+        val hide = settings.dismissHeadsUpKeyCode
+        if (clear == hide) return null
+        val mask = ClickModifier.metaMaskFor(clear)
+        return clear.takeUnless { mask != 0 && mask == ClickModifier.metaMaskFor(hide) }
+    }
 
     private fun trackClearModifier(event: KeyInput) {
         clearModifierHeld = modifierHeldAfter(activeClearModifier(), event, clearModifierHeld)
@@ -372,6 +384,15 @@ class KeyPipeline(
         heldGestureKey = null
         screen.endGesture()
         return true
+    }
+
+    /**
+     * A shortcut key's DOWN clears any UP still awaited for it (that UP was lost); the UP of a
+     * consumed shortcut DOWN is swallowed. Returns true if [event] was that UP.
+     */
+    private fun endShortcutPress(event: KeyInput): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) shortcutKeysDown -= event.keyCode
+        return event.action == KeyEvent.ACTION_UP && shortcutKeysDown.remove(event.keyCode)
     }
 
     /**
@@ -463,7 +484,7 @@ class KeyPipeline(
     private fun replayShortPress(down: KeyInput, up: KeyInput, binding: String) {
         val consumed = handleKeyEvent(down)
         // The replayed DOWN may have started a gesture (a gesture key that's also a long-press key).
-        if (!endHeldGesture(up)) handleKeyEvent(up)
+        if (!endHeldGesture(up) && !endShortcutPress(up)) handleKeyEvent(up)
         if (consumed) return
         if (injector.sendKeyEvent(down.keyCode)) {
             if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "$binding key short press forwarded to app: ${down.keyCode}")
@@ -577,10 +598,6 @@ class KeyPipeline(
                 }
             }
         }
-
-        // A new DOWN means an UP still awaited for this key was lost.
-        if (event.action == KeyEvent.ACTION_DOWN) shortcutKeysDown -= event.keyCode
-        if (event.action == KeyEvent.ACTION_UP && shortcutKeysDown.remove(event.keyCode)) return true
 
         if (quickJumpTargets == null) {
             if (event.action == KeyEvent.ACTION_DOWN) quickJumpKeysDown -= event.keyCode
@@ -799,6 +816,13 @@ class KeyPipeline(
                 if (dismissKey != null && event.keyCode == dismissKey) {
                     val headsUp = screen.headsUp()
                     if (headsUp != null) {
+                        // A swipe now would cut across the held gesture, as a d-pad key would.
+                        if (screen.isGestureActive()) {
+                            Log.d("BetterKeyNav", "Heads-up hide ignored: gesture in progress")
+                            shortcutKeysDown += event.keyCode
+                            rootNode.recycle()
+                            return true
+                        }
                         dismissHeadsUp(headsUp)
                         shortcutKeysDown += event.keyCode
                         rootNode.recycle()
@@ -935,21 +959,14 @@ class KeyPipeline(
     private fun cycleShade() {
         val open = screen.isShadeOpen()
         val step = shadeStep.takeIf { open }
-        shadeStep = when {
-            !open -> {
-                screen.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
-                ShadeStep.NOTIFICATIONS
-            }
-            step == ShadeStep.QUICK_SETTINGS -> {
-                screen.closeShade()
-                null
-            }
-            else -> {
-                screen.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
-                ShadeStep.QUICK_SETTINGS
-            }
+        val (done, next) = when {
+            !open -> screen.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS) to ShadeStep.NOTIFICATIONS
+            step == ShadeStep.QUICK_SETTINGS -> screen.closeShade() to null
+            else -> screen.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS) to ShadeStep.QUICK_SETTINGS
         }
-        Log.d("BetterKeyNav", "Shade open=$open, now $shadeStep")
+        // A failed action keeps the step, so the next press retries it.
+        if (done) shadeStep = next
+        Log.d("BetterKeyNav", "Shade open=$open, action succeeded=$done, now $shadeStep")
     }
 
     private fun dismissHeadsUp(headsUp: ScreenNode) {
@@ -958,7 +975,7 @@ class KeyPipeline(
             statusToast.show("Can't clear this notification")
         }
         val hidden = screen.hideHeadsUp(headsUp)
-        Log.d("BetterKeyNav", "Heads-up hidden: $hidden")
+        Log.d("BetterKeyNav", "Heads-up hide swipe dispatched: $hidden")
     }
 
     private enum class ExitDirection { PREVIOUS, NEXT }

@@ -140,6 +140,8 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
     var imeVisible = false
     val overrides = mutableMapOf<ElementType, FakeNode>()
     val globalActions = mutableListOf<Int>()
+    var globalActionsSucceed = true
+    var closeShadeSucceeds = true
     var shadeOpen = false
     var headsUp: FakeNode? = null
     val hiddenHeadsUps = mutableListOf<ScreenNode>()
@@ -231,6 +233,7 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
     // Like System UI: the shade opens for either action, and a heads-up gives way to it.
     override fun performGlobalAction(action: Int): Boolean {
         globalActions += action
+        if (!globalActionsSucceed) return false
         if (action == AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS ||
             action == AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
         ) {
@@ -243,6 +246,7 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
 
     override fun closeShade(): Boolean {
         shadeClosings++
+        if (!closeShadeSucceeds) return false
         shadeOpen = false
         return true
     }
@@ -267,7 +271,7 @@ object FakeKeyboard : Keyboard {
     override fun charsFor(deviceId: Int): (Int) -> Char? = ::char
 }
 
-private data class FakeKey(
+internal data class FakeKey(
     override val action: Int,
     override val keyCode: Int,
     override val metaState: Int,

@@ -80,7 +80,10 @@ interface KeyScreen {
      */
     fun headsUp(): ScreenNode?
 
-    /** Hides the heads-up popup but keeps its notification in the shade. */
+    /**
+     * Swipes the heads-up popup away, which hides it but keeps its notification in the shade.
+     * Best effort: true means the swipe was dispatched, not that the popup went.
+     */
     fun hideHeadsUp(headsUp: ScreenNode): Boolean
 
     /**

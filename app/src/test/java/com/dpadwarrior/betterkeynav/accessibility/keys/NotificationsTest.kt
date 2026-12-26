@@ -260,4 +260,114 @@ class NotificationsTest {
         h.screen.imeVisible = true
         assertEquals(PASSED, h.press(KeyEvent.KEYCODE_N))
     }
+
+    @Test
+    fun `a failed global action keeps the step and the next press retries it`() {
+        val h = harness()
+
+        h.screen.globalActionsSucceed = false
+        h.press(KeyEvent.KEYCODE_N)
+        h.screen.globalActionsSucceed = true
+        h.press(KeyEvent.KEYCODE_N)
+        assertEquals(listOf(notifications, notifications), h.screen.globalActions)
+
+        // Quick settings fails from the notifications step: still on it, so it's tried again.
+        h.screen.globalActionsSucceed = false
+        h.press(KeyEvent.KEYCODE_N)
+        h.screen.globalActionsSucceed = true
+        h.press(KeyEvent.KEYCODE_N)
+        assertEquals(listOf(notifications, notifications, quickSettings, quickSettings), h.screen.globalActions)
+    }
+
+    @Test
+    fun `a failed close keeps the step and the next press retries it`() {
+        val h = harness()
+        h.press(KeyEvent.KEYCODE_N)
+        h.press(KeyEvent.KEYCODE_N)
+
+        h.screen.closeShadeSucceeds = false
+        h.press(KeyEvent.KEYCODE_N)
+        h.screen.closeShadeSucceeds = true
+        h.press(KeyEvent.KEYCODE_N)
+
+        assertEquals(2, h.screen.shadeClosings)
+        assertEquals(listOf(notifications, quickSettings), h.screen.globalActions)
+    }
+
+    @Test
+    fun `a shortcut UP is swallowed after the app is turned off mid-press`() {
+        val h = harness()
+
+        assertTrue(h.down(KeyEvent.KEYCODE_N))
+        h.settings.appEnabled = false
+        assertTrue(h.up(KeyEvent.KEYCODE_N))
+
+        // The next press is the app's own.
+        assertEquals(PASSED, h.press(KeyEvent.KEYCODE_N))
+    }
+
+    @Test
+    fun `a shortcut UP is swallowed after key capture starts mid-press`() {
+        val h = harness()
+
+        assertTrue(h.down(KeyEvent.KEYCODE_D))
+        h.capturingKey = true
+        assertTrue(h.up(KeyEvent.KEYCODE_D))
+        assertEquals(PASSED, h.press(KeyEvent.KEYCODE_D))
+    }
+
+    @Test
+    fun `a windows change with the shade closed resets the cycle`() {
+        val h = harness()
+        h.press(KeyEvent.KEYCODE_N)
+        h.press(KeyEvent.KEYCODE_N)
+
+        // Closed by hand: the pipeline is told, then the user pulls it down again.
+        h.screen.shadeOpen = false
+        h.pipeline.onWindowsChanged()
+        h.screen.shadeOpen = true
+        h.press(KeyEvent.KEYCODE_N)
+
+        assertEquals(listOf(notifications, quickSettings, quickSettings), h.screen.globalActions)
+        assertEquals(0, h.screen.shadeClosings)
+    }
+
+    @Test
+    fun `a windows change with the shade open keeps the cycle`() {
+        val h = harness()
+        h.press(KeyEvent.KEYCODE_N)
+        h.press(KeyEvent.KEYCODE_N)
+
+        h.pipeline.onWindowsChanged()
+        h.press(KeyEvent.KEYCODE_N)
+
+        assertEquals(1, h.screen.shadeClosings)
+    }
+
+    @Test
+    fun `a clear modifier in the same family as the hide key only hides`() {
+        val h = harness()
+        h.settings.clearModifierKeyCode = KeyEvent.KEYCODE_SHIFT_LEFT
+        h.settings.dismissHeadsUpKeyCode = KeyEvent.KEYCODE_SHIFT_RIGHT
+
+        // Like a keyboard, the key's own DOWN carries the family's meta state.
+        val down = h.pipeline.onKeyEvent(
+            FakeKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_RIGHT, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_RIGHT_ON),
+        )
+        assertTrue(down)
+
+        assertEquals(listOf(row), h.screen.hiddenHeadsUps)
+        assertEquals(0, row.dismissals)
+    }
+
+    @Test
+    fun `the hide key during a gesture neither swipes nor clears, and its UP is swallowed`() {
+        val h = harness()
+        h.screen.gestureActive = true
+
+        assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_D))
+
+        assertEquals(emptyList<Any>(), h.screen.hiddenHeadsUps)
+        assertEquals(0, row.dismissals)
+    }
 }
