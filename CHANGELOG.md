@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0-beta](https://github.com/dpad-warrior/better-keynav/compare/v0.4.1-beta...v0.5.0-beta) (2026-12-26)
+
+
+### Features
+
+* notification shade cycle and heads-up hide/clear keys ([#49](https://github.com/dpad-warrior/better-keynav/issues/49)) ([c8f24ba](https://github.com/dpad-warrior/better-keynav/commit/c8f24ba788a8d5248520df0b200ff7e823b6ec27))
+* touch gesture key bindings ([#47](https://github.com/dpad-warrior/better-keynav/issues/47)) ([16845fa](https://github.com/dpad-warrior/better-keynav/commit/16845faa1094ef317fe41d58b6d6d20b0fe0e9b0))
+
 ## [0.4.1-beta](https://github.com/dpad-warrior/better-keynav/compare/v0.4.0-beta...v0.4.1-beta) (2026-12-11)
 
 
