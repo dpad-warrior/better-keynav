@@ -5,6 +5,8 @@ import com.dpadwarrior.betterkeynav.accessibility.appconfigs.AppAccessibilityCon
 import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePlan
 import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePoint
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintBounds
+import com.dpadwarrior.betterkeynav.accessibility.pointer.PointerAcceleration
+import com.dpadwarrior.betterkeynav.accessibility.pointer.PointerSpeed
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintWindow
 import com.dpadwarrior.betterkeynav.accessibility.scroll.ScrollAction
 import com.dpadwarrior.betterkeynav.accessibility.scroll.ScrollNode
@@ -65,6 +67,9 @@ interface KeyScreen {
     fun activeRoot(): ScreenNode?
     fun isImeVisible(): Boolean
 
+    /** Whether a phone call is dialing or going on. A call still ringing doesn't count. */
+    fun isInPhoneCall(): Boolean
+
     /** The windows Quick Jump collects targets from. */
     fun hintWindows(activeRoot: ScreenNode): List<HintWindow<ScreenNode>>
 
@@ -78,6 +83,9 @@ interface KeyScreen {
      * with [long]. Returns false if the gesture couldn't be dispatched.
      */
     fun tap(bounds: HintBounds, long: Boolean, onFinished: () -> Unit = {}): Boolean
+
+    /** The whole screen, for the pointer. */
+    fun screenArea(): HintBounds
 
     /** The part of the screen the gesture grid covers: the active app's window. */
     fun gestureArea(activeRoot: ScreenNode): HintBounds
@@ -124,6 +132,18 @@ interface GestureOverlay {
     fun hide()
 }
 
+/** The pointer's arrow, with its tip at a point on screen; [show] again to move it. */
+interface PointerOverlay {
+    fun show(point: GesturePoint, pressed: Boolean)
+    fun hide()
+}
+
+/** Calls back on every screen frame with the time since the last one, for smooth movement. */
+interface FrameTicker {
+    fun start(onFrame: (elapsedMs: Long) -> Unit)
+    fun stop()
+}
+
 interface InputModeBanner {
     fun show()
     fun hide()
@@ -145,6 +165,9 @@ interface TouchBlocker {
 /** The settings key handling depends on, read afresh on every use. */
 interface KeySettings {
     val appEnabled: Boolean
+
+    /** Lets every key through to the phone while a call goes on. */
+    val pauseDuringCalls: Boolean
 
     /** True while a key binding dialog is open, so all keys pass through to the UI. */
     val isCapturingKey: Boolean
@@ -177,6 +200,11 @@ interface KeySettings {
 
     /** Leaves the grid open after a gesture, for OK to repeat it; only the gesture key closes it. */
     val gestureKeepOpen: Boolean
+
+    /** Opens and closes the pointer, which the D-pad moves and OK touches with. */
+    val pointerKeyCode: Int?
+    val pointerSpeed: PointerSpeed
+    val pointerAcceleration: PointerAcceleration
     val touchLockKeyCode: Int?
     val touchLockAppFilterMode: AppFilterMode
     val touchLockAppList: Set<String>
@@ -194,6 +222,7 @@ class MutableKeySettings(private val capturingKey: () -> Boolean = { false }) : 
     override val isCapturingKey: Boolean get() = capturingKey()
 
     @Volatile override var appEnabled = true
+    @Volatile override var pauseDuringCalls = true
     @Volatile override var dpadModeEnabled = true
     @Volatile override var scrollTallFocusEnabled = true
     @Volatile override var jumpToFirstKeyCode: Int? = null
@@ -210,6 +239,9 @@ class MutableKeySettings(private val capturingKey: () -> Boolean = { false }) : 
     @Volatile override var okTouchAppList: Set<String> = emptySet()
     @Volatile override var gestureKeyCode: Int? = null
     @Volatile override var gestureKeepOpen = false
+    @Volatile override var pointerKeyCode: Int? = null
+    @Volatile override var pointerSpeed = PointerSpeed.NORMAL
+    @Volatile override var pointerAcceleration = PointerAcceleration.NORMAL
     @Volatile override var touchLockKeyCode: Int? = null
     @Volatile override var touchLockAppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED
     @Volatile override var touchLockAppList: Set<String> = emptySet()

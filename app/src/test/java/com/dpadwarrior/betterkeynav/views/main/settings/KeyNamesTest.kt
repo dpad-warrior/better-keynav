@@ -32,12 +32,17 @@ class KeyNamesTest {
         assertEquals("Backspace", name(KeyEvent.KEYCODE_DEL))
         assertEquals("#", name(KeyEvent.KEYCODE_POUND))
         assertEquals("*", name(KeyEvent.KEYCODE_STAR))
-        assertEquals("Select", name(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals("OK", name(KeyEvent.KEYCODE_DPAD_CENTER))
     }
 
     @Test
     fun `other keys fall back to a sentence-cased raw name`() {
         assertEquals("Media play pause", name(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, "KEYCODE_MEDIA_PLAY_PAUSE"))
         assertEquals("Key 300", name(300, "300"))
+    }
+
+    @Test
+    fun `a held key says so`() {
+        assertEquals("Hold #", KeyNames.of(com.dpadwarrior.betterkeynav.accessibility.HoldKey.of(KeyEvent.KEYCODE_POUND)))
     }
 }

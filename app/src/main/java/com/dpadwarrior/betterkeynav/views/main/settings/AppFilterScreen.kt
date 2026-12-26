@@ -71,7 +71,7 @@ private enum class FilterFocus { SEARCH, MODE, APP }
 
 /**
  * Dedicated screen (not a dialog) for scoping a feature (focus highlight, touch lock) to specific
- * apps, since the installed-app list can be long - opened from the feature's row in [SettingsList].
+ * apps, since the installed-app list can be long - opened from the feature's row on its [SettingsPage].
  *
  * The first stop is a Search row; Select on it starts typing (BetterKeyNav's Input mode lets
  * remapped keys type normally here) and the list filters live. Selected apps come first under

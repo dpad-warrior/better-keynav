@@ -3,16 +3,20 @@ package com.dpadwarrior.betterkeynav.accessibility
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.graphics.Point
 import android.graphics.Rect
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.Choreographer
 import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.ViewConfiguration
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -82,6 +86,7 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
 
     private val appConfigs = AppConfigLoader.configs
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val audioManager = service.getSystemService(AudioManager::class.java)
 
     override val density get() = service.resources.displayMetrics.density
 
@@ -99,6 +104,10 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
         windowList.forEach { it.recycle() }
         return visible
     }
+
+    // The audio mode tells calls apart without the phone permission. Calls made by apps like
+    // WhatsApp use MODE_IN_COMMUNICATION: they have no tones to type, so they don't count.
+    override fun isInPhoneCall() = audioManager?.mode == AudioManager.MODE_IN_CALL
 
     /**
      * The active window plus any System UI windows (heads-up notifications, status bar) on
@@ -162,6 +171,17 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
             }
         }
         return service.dispatchGesture(gesture, callback, null)
+    }
+
+    override fun screenArea(): HintBounds {
+        val windowManager = service.getSystemService(WindowManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return windowManager.maximumWindowMetrics.bounds.toHintBounds()
+        }
+        val size = Point()
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealSize(size)
+        return HintBounds(0, 0, size.x, size.y)
     }
 
     override fun gestureArea(activeRoot: ScreenNode): HintBounds {
@@ -269,6 +289,43 @@ class ServiceGestureOverlay(
         overlay.show(area, path, twoFinger, lines)
 
     override fun hide() = overlay.hide()
+}
+
+class ServicePointerOverlay(service: AccessibilityService) : PointerOverlay {
+    private val overlay by lazy { PointerArrowOverlay(service) }
+
+    override fun show(point: GesturePoint, pressed: Boolean) = overlay.show(point, pressed)
+    override fun hide() = overlay.hide()
+}
+
+class ChoreographerTicker : FrameTicker, Choreographer.FrameCallback {
+    private var onFrame: ((Long) -> Unit)? = null
+    private var lastFrameNanos = 0L
+
+    override fun start(onFrame: (elapsedMs: Long) -> Unit) {
+        val wasRunning = this.onFrame != null
+        this.onFrame = onFrame
+        if (wasRunning) return
+        lastFrameNanos = 0L
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    override fun stop() {
+        onFrame = null
+        Choreographer.getInstance().removeFrameCallback(this)
+    }
+
+    override fun doFrame(frameTimeNanos: Long) {
+        // A frame that comes late mustn't make the movement jump.
+        val elapsedMs = ((frameTimeNanos - lastFrameNanos) / 1_000_000).coerceIn(0, MAX_FRAME_MS)
+        if (lastFrameNanos != 0L) onFrame?.invoke(elapsedMs)
+        lastFrameNanos = frameTimeNanos
+        if (onFrame != null) Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    private companion object {
+        const val MAX_FRAME_MS = 50L
+    }
 }
 
 class ServiceInputModeBanner(

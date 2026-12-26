@@ -1,7 +1,11 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
 import android.view.KeyEvent
+import com.dpadwarrior.betterkeynav.accessibility.HoldKey
+import com.dpadwarrior.betterkeynav.shizuku.ShizukuState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyConflictsTest {
@@ -117,5 +121,39 @@ class KeyConflictsTest {
             listOf(KeyBindingTarget.GESTURE),
             KeyConflicts.ownersOf(android.view.KeyEvent.KEYCODE_CALL, bindings, except = KeyBindingTarget.TOUCH_LOCK),
         )
+    }
+
+    @Test
+    fun `pressing and holding a key are two keys`() {
+        val pound = KeyEvent.KEYCODE_POUND
+        val both = mapOf(KeyBindingTarget.GESTURE to pound, KeyBindingTarget.POINTER to HoldKey.of(pound))
+        assertEquals(emptyMap<KeyBindingTarget, KeyBindingTarget>(), KeyConflicts.find(both))
+
+        val twice = mapOf(KeyBindingTarget.QUICK_JUMP to HoldKey.of(pound), KeyBindingTarget.POINTER to HoldKey.of(pound))
+        assertEquals(KeyBindingTarget.POINTER, KeyConflicts.find(twice)[KeyBindingTarget.QUICK_JUMP])
+    }
+
+    @Test
+    fun `a hold clashes with keys that are held for their own job`() {
+        val key = KeyEvent.KEYCODE_CALL
+        for (target in KeyBindingTarget.entries.filter { !it.canBeHeld }) {
+            assertEquals(
+                listOf(target),
+                KeyConflicts.ownersOf(HoldKey.of(key), mapOf(target to key), except = KeyBindingTarget.POINTER),
+            )
+            assertEquals(
+                listOf(KeyBindingTarget.POINTER),
+                KeyConflicts.ownersOf(key, mapOf(KeyBindingTarget.POINTER to HoldKey.of(key)), except = target),
+            )
+        }
+    }
+
+    @Test
+    fun `binding a hold warns when nothing could give the press back to the app`() {
+        val held = HoldKey.of(KeyEvent.KEYCODE_POUND)
+        val state = SettingsState(shizukuState = ShizukuState.UNAVAILABLE)
+        assertTrue(state.keyWarning(KeyBindingTarget.POINTER, held)!!.contains("Shizuku"))
+        assertNull(state.copy(gestureKeyCode = KeyEvent.KEYCODE_POUND).keyWarning(KeyBindingTarget.POINTER, held))
+        assertNull(state.copy(shizukuState = ShizukuState.READY).keyWarning(KeyBindingTarget.POINTER, held))
     }
 }

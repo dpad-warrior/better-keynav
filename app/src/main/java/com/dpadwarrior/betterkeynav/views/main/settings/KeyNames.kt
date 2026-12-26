@@ -1,6 +1,7 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
 import android.view.KeyEvent
+import com.dpadwarrior.betterkeynav.accessibility.HoldKey
 
 /**
  * Short, human key names for the settings UI ("Alt", "Space", "M") instead of KeyEvent's
@@ -10,6 +11,7 @@ import android.view.KeyEvent
 object KeyNames {
 
     fun of(keyCode: Int, rawName: (Int) -> String = KeyEvent::keyCodeToString): String {
+        if (HoldKey.isHold(keyCode)) return "Hold ${of(HoldKey.keyCodeOf(keyCode), rawName)}"
         if (keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z) {
             return ('A' + (keyCode - KeyEvent.KEYCODE_A)).toString()
         }
@@ -66,7 +68,7 @@ object KeyNames {
         KeyEvent.KEYCODE_DPAD_DOWN to "Down",
         KeyEvent.KEYCODE_DPAD_LEFT to "Left",
         KeyEvent.KEYCODE_DPAD_RIGHT to "Right",
-        KeyEvent.KEYCODE_DPAD_CENTER to "Select",
+        KeyEvent.KEYCODE_DPAD_CENTER to "OK",
         KeyEvent.KEYCODE_STAR to "*",
         KeyEvent.KEYCODE_POUND to "#",
         KeyEvent.KEYCODE_COMMA to ",",

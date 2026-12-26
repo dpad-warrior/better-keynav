@@ -1,5 +1,6 @@
 package com.dpadwarrior.betterkeynav.views.main
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -7,14 +8,18 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.TextUtils
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -22,6 +27,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.dpadwarrior.betterkeynav.accessibility.BetterKeyNavAccessibilityService
 import com.dpadwarrior.betterkeynav.views.BetterKeyNavTheme
 import com.dpadwarrior.betterkeynav.views.main.settings.AppFilterFeature
@@ -29,18 +35,10 @@ import com.dpadwarrior.betterkeynav.views.main.settings.AppFilterScreen
 import com.dpadwarrior.betterkeynav.views.main.settings.FocusStop
 import com.dpadwarrior.betterkeynav.views.main.settings.FocusStops
 import com.dpadwarrior.betterkeynav.views.main.settings.SettingsAction
+import com.dpadwarrior.betterkeynav.views.main.settings.SettingsPage
+import com.dpadwarrior.betterkeynav.views.main.settings.SettingsPageScreen
 import com.dpadwarrior.betterkeynav.views.main.settings.SettingsViewModel
-
-private enum class Screen(val feature: AppFilterFeature? = null) {
-    MAIN,
-    FOCUS_HIGHLIGHT_APP_FILTER(AppFilterFeature.FOCUS_HIGHLIGHT),
-    TOUCH_LOCK_APP_FILTER(AppFilterFeature.TOUCH_LOCK),
-    SIMULATED_TAP_APP_FILTER(AppFilterFeature.SIMULATED_TAP),
-    OK_TOUCH_APP_FILTER(AppFilterFeature.OK_TOUCH)
-}
-
-private val AppFilterFeature.screen: Screen
-    get() = Screen.entries.first { it.feature == this }
+import kotlinx.coroutines.launch
 
 private val AppFilterFeature.modeDescription: String
     get() = when (this) {
@@ -63,26 +61,30 @@ class MainView : ComponentActivity() {
             BetterKeyNavTheme {
                 val context = LocalContext.current
                 var serviceEnabled by remember { mutableStateOf(false) }
-                var screen by remember { mutableStateOf(Screen.MAIN) }
+                // What's open over the main screen: a page, and over it one of its app lists.
+                var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+                var appFilter by rememberSaveable { mutableStateOf<AppFilterFeature?>(null) }
                 val stops = remember { FocusStops() }
-                // Where focus should go next on the main screen; MainScreen moves it there and
-                // clears this. Set on resume and when coming back from a sub-screen.
+                // Where focus should go next on the main screen or page, which moves it there and
+                // clears this. Set on resume, on opening a page and when coming back from one.
                 var pendingFocus by remember { mutableStateOf<FocusStop?>(null) }
                 var hasResumed by remember { mutableStateOf(false) }
                 // The setup button last used to leave for App info / Accessibility settings, and
                 // whether the user has left that way since the last resume.
                 var lastSetupStep by remember { mutableStateOf<FocusStop?>(null) }
                 var setupTripPending by remember { mutableStateOf(false) }
-                val mainScreenState = rememberSaveableStateHolder()
+                val screenStates = rememberSaveableStateHolder()
                 val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
                 // Android 13+ can grey out the service toggle for apps installed from an APK file.
                 // Whether it did depends on how the installer worked, which we can't reliably
                 // tell, so every 13+ user sees the (conditionally worded) restricted settings step.
                 val showRestrictedSettingsStep = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-                val leaveSubScreen = {
-                    screen = Screen.MAIN
-                    pendingFocus = stops.lastFocused
+                val leavePage = { left: SettingsPage ->
+                    page = null
+                    // Opens at the top next time.
+                    screenStates.removeState(left.name)
+                    pendingFocus = left.homeStop
                 }
 
                 val lifecycleOwner = LocalLifecycleOwner.current
@@ -93,7 +95,10 @@ class MainView : ComponentActivity() {
                             serviceEnabled = enabled
                             // Only on first launch or back from a setup trip: any other resume
                             // (e.g. the screen waking up) leaves focus where the user had it.
-                            if (screen == Screen.MAIN && (!hasResumed || setupTripPending)) {
+                            val openPage = page
+                            if (openPage != null) {
+                                if (!hasResumed) pendingFocus = openPage.stops.first()
+                            } else if (!hasResumed || setupTripPending) {
                                 pendingFocus = nextFocusOnResume(
                                     serviceEnabled = enabled,
                                     showRestrictedSettingsStep = showRestrictedSettingsStep,
@@ -115,9 +120,30 @@ class MainView : ComponentActivity() {
                     HintStyleOnboardingDialog(onSelect = settingsViewModel::setQuickJumpHintStyle)
                 }
 
+                val saveBackup = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("text/plain")
+                ) { file ->
+                    if (file != null) lifecycleScope.launch {
+                        val saved = settingsViewModel.saveBackup(file)
+                        showMessage(if (saved) "Settings saved" else "Couldn't save the settings")
+                    }
+                }
+                val restoreBackup = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocument()
+                ) { file ->
+                    if (file != null) lifecycleScope.launch {
+                        val restored = settingsViewModel.restoreBackup(file)
+                        showMessage(if (restored) "Settings restored" else "This isn't a DumbKeyNav backup")
+                    }
+                }
+
                 val onAction: (SettingsAction) -> Unit = { action ->
                     when (action) {
-                        is SettingsAction.OpenAppFilter -> screen = action.feature.screen
+                        is SettingsAction.OpenPage -> {
+                            page = action.page
+                            pendingFocus = action.page.stops.first()
+                        }
+                        is SettingsAction.OpenAppFilter -> appFilter = action.feature
                         SettingsAction.OpenAccessibilitySettings -> {
                             lastSetupStep = FocusStop.SETUP_ACCESSIBILITY
                             setupTripPending = true
@@ -133,14 +159,41 @@ class MainView : ComponentActivity() {
                                 )
                             )
                         }
+                        // Any type of file: a backup sent through a chat may have lost its own.
+                        SettingsAction.SaveBackup -> pickFile { saveBackup.launch("dumbkeynav-settings.txt") }
+                        SettingsAction.RestoreBackup -> pickFile { restoreBackup.launch(arrayOf("*/*")) }
                         else -> settingsViewModel.onAction(action)
                     }
                 }
 
-                when (val current = screen) {
-                    // The state holder keeps MainScreen's scroll position while a sub-screen
-                    // replaces it.
-                    Screen.MAIN -> mainScreenState.SaveableStateProvider(Screen.MAIN.name) {
+                val currentPage = page
+                val feature = appFilter
+                // The state holder keeps a screen's scroll position while another replaces it.
+                when {
+                    feature != null -> AppFilterScreen(
+                        feature = feature,
+                        modeDescription = feature.modeDescription,
+                        mode = settingsState.appFilterMode(feature),
+                        selectedPackages = settingsState.appFilterApps(feature),
+                        onAction = onAction,
+                        loadInstalledApps = settingsViewModel::loadInstalledApps,
+                        onBack = {
+                            appFilter = null
+                            pendingFocus = stops.lastFocused
+                        }
+                    )
+                    currentPage != null -> screenStates.SaveableStateProvider(currentPage.name) {
+                        SettingsPageScreen(
+                            page = currentPage,
+                            state = settingsState,
+                            stops = stops,
+                            onAction = onAction,
+                            onBack = { leavePage(currentPage) },
+                            pendingFocus = pendingFocus,
+                            onPendingFocusHandled = { pendingFocus = null }
+                        )
+                    }
+                    else -> screenStates.SaveableStateProvider("main") {
                         MainScreen(
                             serviceEnabled = serviceEnabled,
                             showRestrictedSettingsStep = showRestrictedSettingsStep,
@@ -151,22 +204,20 @@ class MainView : ComponentActivity() {
                             onPendingFocusHandled = { pendingFocus = null }
                         )
                     }
-                    else -> {
-                        val feature = checkNotNull(current.feature)
-                        AppFilterScreen(
-                            feature = feature,
-                            modeDescription = feature.modeDescription,
-                            mode = settingsState.appFilterMode(feature),
-                            selectedPackages = settingsState.appFilterApps(feature),
-                            onAction = onAction,
-                            loadInstalledApps = settingsViewModel::loadInstalledApps,
-                            onBack = leaveSubScreen
-                        )
-                    }
                 }
             }
         }
     }
+
+    private fun pickFile(launch: () -> Unit) {
+        try {
+            launch()
+        } catch (_: ActivityNotFoundException) {
+            showMessage("This phone has no file picker")
+        }
+    }
+
+    private fun showMessage(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 }
 
 /**
@@ -182,7 +233,7 @@ private fun nextFocusOnResume(
     showRestrictedSettingsStep: Boolean,
     lastSetupStep: FocusStop?
 ): FocusStop = when {
-    serviceEnabled -> FocusStop.QUICK_JUMP_KEY
+    serviceEnabled -> FocusStop.PAGE_QUICK_JUMP
     !showRestrictedSettingsStep -> FocusStop.SETUP_ACCESSIBILITY
     lastSetupStep == FocusStop.SETUP_APP_INFO -> FocusStop.SETUP_ACCESSIBILITY
     else -> FocusStop.SETUP_APP_INFO

@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Rect
+import android.media.AudioManager
+import android.os.Build
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -54,6 +56,8 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
             touchBlocker = ServiceTouchBlocker(this),
             longPressTimer = MainLooperLongPressTimer(),
             gestureOverlay = ServiceGestureOverlay(this, overlayStyle::get),
+            pointerOverlay = ServicePointerOverlay(this),
+            frameTicker = ChoreographerTicker(),
         )
     }
 
@@ -61,6 +65,17 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
         override fun onReceive(context: Context?, intent: Intent?) = pipeline.onScreenOff()
     }
     private var isScreenOffReceiverRegistered = false
+
+    // Below Android 12 the pipeline notices calls by itself, on key presses and window changes.
+    private var stopWatchingCalls: () -> Unit = {}
+
+    private fun watchCalls() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val audioManager = getSystemService(AudioManager::class.java) ?: return
+        val listener = AudioManager.OnModeChangedListener { pipeline.onPhoneCallChanged() }
+        audioManager.addOnModeChangedListener(mainExecutor, listener)
+        stopWatchingCalls = { audioManager.removeOnModeChangedListener(listener) }
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         when (event?.eventType) {
@@ -182,6 +197,7 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
         (application as BetterKeyNav).shizukuKeyInjector
         registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
         isScreenOffReceiverRegistered = true
+        watchCalls()
         val prefs = (application as BetterKeyNav).preferences
         serviceScope.launch { prefs.isAppEnabled.collect { enabled ->
             settings.appEnabled = enabled
@@ -217,6 +233,17 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
         serviceScope.launch { prefs.okTouchAppList.collect { settings.okTouchAppList = it } }
         serviceScope.launch { prefs.gestureKeyCode.collect { settings.gestureKeyCode = it } }
         serviceScope.launch { prefs.isGestureKeepOpen.collect { settings.gestureKeepOpen = it } }
+        serviceScope.launch { prefs.pointerKeyCode.collect { keyCode ->
+            val changed = keyCode != settings.pointerKeyCode
+            settings.pointerKeyCode = keyCode
+            if (changed) pipeline.onPointerKeyRebound()
+        } }
+        serviceScope.launch { prefs.pointerSpeed.collect { settings.pointerSpeed = it } }
+        serviceScope.launch { prefs.pointerAcceleration.collect { settings.pointerAcceleration = it } }
+        serviceScope.launch { prefs.isPausedDuringCalls.collect {
+            settings.pauseDuringCalls = it
+            pipeline.onPhoneCallChanged()
+        } }
         serviceScope.launch { prefs.touchLockAppFilterMode.collect {
             settings.touchLockAppFilterMode = it
             pipeline.onTouchLockFilterChanged()
@@ -242,6 +269,7 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         super.onDestroy()
         if (isScreenOffReceiverRegistered) unregisterReceiver(screenOffReceiver)
+        stopWatchingCalls()
         focusHighlightTracker.clear()
         pipeline.destroy()
         serviceScope.cancel()

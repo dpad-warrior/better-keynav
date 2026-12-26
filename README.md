@@ -21,10 +21,13 @@ DumbKeyNav is a fork of **[BetterKeyNav](https://github.com/dpad-warrior/better-
 On top of that, DumbKeyNav adds:
 
 - the gesture grid, with swipes, drags, zoom and twirl
+- a pointer you move with the D-pad
+- two jobs for the same key, one when pressed and one when held
 - real touches, for Quick Jump and for the OK button
 - a choice of what tapping and holding a label does
 - colors and opacity for labels and banners
 - a faster, subtler focus highlight
+- a pause during phone calls, and a backup of the settings
 - a new look for the settings, and a new logo
 
 If you like this app, go and leave a star on the original too.
@@ -39,13 +42,17 @@ The [guide](docs/guide.md) explains how to set up and use each one.
   - **Real touch** clicks for apps that ignore normal ones, such as Telegram.
   - Pick the **color and opacity** of labels and banners.
 - 👉 **Gesture grid**: tap, long-press, swipe, drag, zoom and twirl from the keypad, on a 3×4 grid laid out like its keys. It can stay open, so OK repeats the same gesture.
+- 🖱️ **Pointer**: an arrow you move with the D-pad and tap with OK, for maps, games and anything without labels.
+- ✌️ **One key, two jobs**: press it for one feature, hold it for another.
 - 👆 **OK as a real touch**: in the apps you pick, OK touches the selected item instead of clicking it. Hold it for a long press.
 - 🔲 **Focus highlight**: a border around the selected item, for phones that hide it.
 - ↕️ **Easier scrolling and jumping**: up and down scroll through items taller than the screen, and two keys jump to the first and last item.
 - 🚫 **Touch lock**: hold a key to block or unblock the touchscreen, turning your device closer to a traditional dumbphone.
 - ⌨️ **Input mode**: DumbKeyNav gets out of the way while you type. Press OK on a text field to start and Back to stop.
-- ✢ **D-pad remapping** *(needs Shizuku)*: turn keyboard keys into D-pad up, down, left, right and select, for QWERTY phones without a real D-pad, like the Titan series.
-- 🔔 **System shortcuts**: keys for the notification shade and quick settings.
+- ✢ **D-pad remapping** *(needs Shizuku)*: turn keyboard keys into D-pad up, down, left, right and OK, for QWERTY phones without a real D-pad, like the Titan series.
+- 🔔 **Shortcuts**: keys for the notification shade and quick settings.
+- 📞 **Pause during calls**: your keys go to the call, so you can press `*` and `#` when a voice menu asks.
+- 💾 **Backup**: save your settings to a file and restore them.
 - 📱 **Per-app lists** for the focus highlight, touch lock and both kinds of real touch.
 
 ## Devices
@@ -66,7 +73,7 @@ It should run on Android 8.1 and newer, but other devices are less tested, and t
 > From Android 13, sideloaded apps need one extra step before you can turn on their accessibility service: go to **Settings > Apps > DumbKeyNav**, open the three-dot menu at the top right and choose **Allow restricted settings**.
 
 1. Download the APK from the [latest release](https://github.com/gabgab37/dumbkeynav/releases/latest) and sideload it (or build it from source). If you have BetterKeyNav from the original project, uninstall it first: the two are signed with different keys.
-2. Open the app and pick a hint style when it asks.
+2. Open the app and pick a label style when it asks.
 3. Follow the steps at the top of the app to turn on the DumbKeyNav service in Accessibility settings.
 4. Set a Quick Jump key, then see the [guide](docs/guide.md) for the rest.
 

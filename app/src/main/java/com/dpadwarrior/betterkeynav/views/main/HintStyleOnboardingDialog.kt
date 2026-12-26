@@ -37,7 +37,7 @@ fun HintStyleOnboardingDialog(onSelect: (QuickJumpHintStyle) -> Unit) {
 
     AlertDialog(
         onDismissRequest = { onSelect(QuickJumpHintStyle.NUMBERS) },
-        title = { Text("Pick a hint style") },
+        title = { Text("Pick a label style") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -47,13 +47,13 @@ fun HintStyleOnboardingDialog(onSelect: (QuickJumpHintStyle) -> Unit) {
                 )
                 HintStyleOption(
                     title = "Numbers (0–9)",
-                    description = "10 hints per page. Best if your keypad has number keys.",
+                    description = "10 labels per page. Best if your keypad has number keys.",
                     onClick = { onSelect(QuickJumpHintStyle.NUMBERS) },
                     modifier = Modifier.focusRequester(firstOptionFocusRequester)
                 )
                 HintStyleOption(
                     title = "Letters (QWERTY, A–Z)",
-                    description = "26 hints per page. Best on a full QWERTY keyboard.",
+                    description = "26 labels per page. Best on a full QWERTY keyboard.",
                     onClick = { onSelect(QuickJumpHintStyle.LETTERS) }
                 )
             }

@@ -6,17 +6,33 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 
-/** Every D-pad focus stop on the main screen that code moves focus to. */
+/** Every D-pad focus stop on the settings screens that code moves focus to. */
 enum class FocusStop {
     SETUP_APP_INFO,
     SETUP_ACCESSIBILITY,
     MASTER_SWITCH,
+
+    // The main screen's rows that open a page.
+    PAGE_QUICK_JUMP,
+    PAGE_POINTER,
+    PAGE_GESTURES,
+    PAGE_TOUCH_LOCK,
+    PAGE_SHORTCUTS,
+    PAGE_OK_AND_ARROWS,
+    PAGE_DPAD,
+    PAGE_APPEARANCE,
+    PAGE_BACKUP,
+
+    // The settings, in the order of [HomeGroup] and [SettingsPage].
     QUICK_JUMP_KEY,
     HINT_STYLE,
     CLICK_MODIFIER,
     HINT_TAP_ACTION,
     HINT_HOLD_ACTION,
     SIMULATED_TAP_APPS,
+    POINTER_KEY,
+    POINTER_SPEED,
+    POINTER_ACCELERATION,
     OVERLAY_COLOR,
     OVERLAY_OPACITY,
     JUMP_TO_FIRST,
@@ -39,11 +55,14 @@ enum class FocusStop {
     DPAD_SELECT,
     OPEN_NOTIFICATIONS,
     OPEN_QUICK_SETTINGS,
+    PAUSE_DURING_CALLS,
+    SAVE_BACKUP,
+    RESTORE_BACKUP,
     VERSION
 }
 
 /**
- * Focus requesters and the last focused stop for the main screen. Owned by the activity rather
+ * Focus requesters and the last focused stop for the settings screens. Owned by the activity rather
  * than the screen, so it outlives a trip to a sub-screen and focus can be put back on the row
  * the user left from.
  */
@@ -71,4 +90,7 @@ class FocusStops {
         } catch (_: IllegalStateException) {
             false
         }
+
+    /** Moves focus to the first of [candidates] that can take it. */
+    fun requestFirst(candidates: List<FocusStop>): Boolean = candidates.any(::request)
 }

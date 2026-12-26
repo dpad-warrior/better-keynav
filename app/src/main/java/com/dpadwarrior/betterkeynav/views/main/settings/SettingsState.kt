@@ -6,6 +6,8 @@ import com.dpadwarrior.betterkeynav.accessibility.HintAction
 import com.dpadwarrior.betterkeynav.accessibility.HintHoldAction
 import com.dpadwarrior.betterkeynav.accessibility.OverlayStyle
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
+import com.dpadwarrior.betterkeynav.accessibility.pointer.PointerAcceleration
+import com.dpadwarrior.betterkeynav.accessibility.pointer.PointerSpeed
 import com.dpadwarrior.betterkeynav.shizuku.ShizukuState
 
 data class SettingsState(
@@ -31,6 +33,10 @@ data class SettingsState(
     val touchLockKeyCode: Int? = null,
     val gestureKeyCode: Int? = null,
     val gestureKeepOpen: Boolean = false,
+    val pointerKeyCode: Int? = null,
+    val pointerSpeed: PointerSpeed = PointerSpeed.NORMAL,
+    val pointerAcceleration: PointerAcceleration = PointerAcceleration.NORMAL,
+    val pauseDuringCalls: Boolean = true,
     val touchLockAppFilterMode: AppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED,
     val touchLockAppList: Set<String> = emptySet(),
     val dpadUp: Int? = null,
@@ -53,6 +59,7 @@ data class SettingsState(
             KeyBindingTarget.OK to okKeyCode,
             KeyBindingTarget.TOUCH_LOCK to touchLockKeyCode,
             KeyBindingTarget.GESTURE to gestureKeyCode,
+            KeyBindingTarget.POINTER to pointerKeyCode,
             KeyBindingTarget.DPAD_UP to dpadUp,
             KeyBindingTarget.DPAD_DOWN to dpadDown,
             KeyBindingTarget.DPAD_LEFT to dpadLeft,

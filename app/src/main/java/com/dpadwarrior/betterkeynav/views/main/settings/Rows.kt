@@ -1,6 +1,8 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -17,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -38,9 +42,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,13 +67,15 @@ fun Modifier.focusedRowBackground(interactionSource: MutableInteractionSource): 
 }
 
 /**
- * How a row looks, whatever pressing it does: a title, with lines of secondary text under it, and
- * an optional icon before and control after them. Same sizes and margins as Android's Settings.
+ * How a row looks, whatever pressing it does: a title, the setting's current [value] and a line
+ * about it under that, and an optional icon before and control after them. Same sizes and margins
+ * as Android's Settings.
  */
 @Composable
 fun PreferenceLayout(
     title: String,
     modifier: Modifier = Modifier,
+    value: String? = null,
     summary: String? = null,
     warning: String? = null,
     titleMaxLines: Int = Int.MAX_VALUE,
@@ -91,6 +99,13 @@ fun PreferenceLayout(
                 maxLines = titleMaxLines,
                 overflow = TextOverflow.Ellipsis
             )
+            if (value != null) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             if (summary != null) {
                 Text(
                     text = summary,
@@ -113,7 +128,8 @@ fun PreferenceLayout(
 /**
  * One settings row = exactly one D-pad focus stop. With [checked] set it's a switch row: Select
  * anywhere on it toggles, and the [Switch] is drawn but not separately focusable. A row that isn't
- * [enabled] is out of the D-pad order; its [description] says why.
+ * [enabled] is out of the D-pad order; its [description] says why. [trailing] goes where the
+ * switch would.
  */
 @Composable
 fun SettingRow(
@@ -122,9 +138,12 @@ fun SettingRow(
     title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+    value: String? = null,
     description: String? = null,
     warning: String? = null,
     checked: Boolean? = null,
+    trailing: (@Composable () -> Unit)? = null,
     dimmed: Boolean = false,
     enabled: Boolean = true
 ) {
@@ -136,6 +155,7 @@ fun SettingRow(
     }
     PreferenceLayout(
         title = title,
+        value = value,
         summary = description,
         warning = warning,
         modifier = modifier
@@ -144,7 +164,16 @@ fun SettingRow(
             .focusedRowBackground(interactionSource)
             .then(press)
             .alpha(if (dimmed || !enabled) DIMMED_ALPHA else 1f),
-        trailing = checked?.let { { Switch(checked = it, onCheckedChange = null, enabled = enabled) } }
+        leading = icon?.let {
+            {
+                Icon(
+                    painterResource(it),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        trailing = checked?.let { { Switch(checked = it, onCheckedChange = null, enabled = enabled) } } ?: trailing
     )
 }
 
@@ -186,6 +215,28 @@ fun MainSwitchBar(
     }
 }
 
+/** The key bound to something, drawn like a key; plain text while there is none. */
+@Composable
+fun KeyCap(keyCode: Int?) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(8.dp)
+    Text(
+        text = keyCode?.let { KeyNames.of(it) } ?: "Not set",
+        style = if (keyCode != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
+        color = if (keyCode != null) scheme.onSurface else scheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .widthIn(min = 40.dp, max = 140.dp)
+            .then(
+                if (keyCode == null) Modifier
+                else Modifier
+                    .background(scheme.surfaceContainerHighest, shape)
+                    .border(1.dp, scheme.outline, shape)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+    )
+}
+
 /** A row showing the key bound to [target]; Select opens the binding dialog via [onEdit]. */
 @Composable
 fun KeyBindingRow(
@@ -193,37 +244,39 @@ fun KeyBindingRow(
     state: SettingsState,
     stops: FocusStops,
     title: String,
-    description: String,
     onEdit: (KeyBindingTarget) -> Unit,
+    description: String? = null,
     dimmed: Boolean = false
 ) {
-    val key = state.keyCodeFor(target)?.let { KeyNames.of(it) } ?: "Not set"
     SettingRow(
         stop = target.stop,
         stops = stops,
         title = title,
-        description = "$key\n$description",
+        description = description,
+        trailing = { KeyCap(state.keyCodeFor(target)) },
         warning = state.conflicts[target]?.let { "Also used by ${it.label}" },
         onClick = { onEdit(target) },
         dimmed = dimmed
     )
 }
 
-/** A row that opens a sub-screen, with its current state ([summary]) under the title. */
+/** A row that opens a sub-screen, with its current state ([value]) under the title. */
 @Composable
 fun LinkRow(
     stop: FocusStop,
     stops: FocusStops,
     title: String,
-    summary: String,
+    value: String,
     onClick: () -> Unit,
+    description: String? = null,
     dimmed: Boolean = false
 ) {
     SettingRow(
         stop = stop,
         stops = stops,
         title = title,
-        description = summary,
+        value = value,
+        description = description,
         onClick = onClick,
         dimmed = dimmed
     )
@@ -250,7 +303,7 @@ fun <T> ChoiceRow(
         stop = stop,
         stops = stops,
         title = title,
-        description = label(selected),
+        value = label(selected),
         onClick = { open = true },
         dimmed = dimmed
     )
@@ -341,29 +394,6 @@ fun DialogButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
-/** Collects the rows of a [SettingsSection]. */
-class SectionScope internal constructor() {
-    internal val rows = mutableListOf<@Composable () -> Unit>()
-
-    fun row(content: @Composable () -> Unit) {
-        rows += content
-    }
-}
-
-/** A category: its [title] in the accent color, then its rows edge to edge. */
-@Composable
-fun SettingsSection(
-    title: String,
-    modifier: Modifier = Modifier,
-    content: SectionScope.() -> Unit
-) {
-    val rows = SectionScope().apply(content).rows
-    Column(modifier = modifier.fillMaxWidth()) {
-        CategoryTitle(title)
-        rows.forEach { it() }
-    }
-}
-
 @Composable
 fun CategoryTitle(title: String) {
     Text(
@@ -385,6 +415,7 @@ val KeyBindingTarget.stop: FocusStop
         KeyBindingTarget.OK -> FocusStop.OK_KEY
         KeyBindingTarget.TOUCH_LOCK -> FocusStop.TOUCH_LOCK_KEY
         KeyBindingTarget.GESTURE -> FocusStop.GESTURE_KEY
+        KeyBindingTarget.POINTER -> FocusStop.POINTER_KEY
         KeyBindingTarget.DPAD_UP -> FocusStop.DPAD_UP
         KeyBindingTarget.DPAD_DOWN -> FocusStop.DPAD_DOWN
         KeyBindingTarget.DPAD_LEFT -> FocusStop.DPAD_LEFT

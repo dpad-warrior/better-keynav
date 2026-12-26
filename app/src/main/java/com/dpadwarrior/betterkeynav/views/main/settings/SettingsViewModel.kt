@@ -2,10 +2,13 @@ package com.dpadwarrior.betterkeynav.views.main.settings
 
 import android.app.Application
 import android.content.Intent
+import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dpadwarrior.betterkeynav.BetterKeyNav
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +68,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         state.copy(gestureKeyCode = gestureKeyCode)
     }.combine(prefs.isGestureKeepOpen) { state, gestureKeepOpen ->
         state.copy(gestureKeepOpen = gestureKeepOpen)
+    }.combine(prefs.pointerKeyCode) { state, pointerKeyCode ->
+        state.copy(pointerKeyCode = pointerKeyCode)
+    }.combine(prefs.pointerSpeed) { state, speed ->
+        state.copy(pointerSpeed = speed)
+    }.combine(prefs.pointerAcceleration) { state, acceleration ->
+        state.copy(pointerAcceleration = acceleration)
+    }.combine(prefs.isPausedDuringCalls) { state, pauseDuringCalls ->
+        state.copy(pauseDuringCalls = pauseDuringCalls)
     }.combine(prefs.touchLockKeyCode) { state, touchLockKeyCode ->
         state.copy(touchLockKeyCode = touchLockKeyCode)
     }.combine(prefs.touchLockAppFilterMode) { state, mode ->
@@ -113,12 +124,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         when (action) {
             is SettingsAction.SetAppEnabled -> launch { prefs.setAppEnabled(action.enabled) }
             is SettingsAction.SetFocusHighlight -> launch { prefs.setFocusHighlightEnabled(action.enabled) }
+            is SettingsAction.SetPauseDuringCalls -> launch { prefs.setPausedDuringCalls(action.enabled) }
             is SettingsAction.SetGestureKeepOpen -> launch { prefs.setGestureKeepOpen(action.enabled) }
             is SettingsAction.SetScrollTallFocus -> launch { prefs.setScrollTallFocusEnabled(action.enabled) }
             is SettingsAction.SetDpadMode -> launch { prefs.setDpadModeEnabled(action.enabled) }
             is SettingsAction.SetHintStyle -> setQuickJumpHintStyle(action.style)
             is SettingsAction.SetHintTapAction -> launch { prefs.setHintTapAction(action.action) }
             is SettingsAction.SetHintHoldAction -> launch { prefs.setHintHoldAction(action.action) }
+            is SettingsAction.SetPointerSpeed -> launch { prefs.setPointerSpeed(action.speed) }
+            is SettingsAction.SetPointerAcceleration -> launch { prefs.setPointerAcceleration(action.acceleration) }
             is SettingsAction.SetOverlayColor -> launch { prefs.setOverlayColor(action.color) }
             is SettingsAction.SetOverlayOpacity -> launch { prefs.setOverlayOpacity(action.percent) }
             is SettingsAction.SetKey -> launch { bindKey(action.target, action.keyCode) }
@@ -140,9 +154,52 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             }
             SettingsAction.RequestShizukuPermission -> shizukuKeyInjector.requestPermission()
             // Navigation - handled by the activity, never forwarded here.
+            is SettingsAction.OpenPage,
             is SettingsAction.OpenAppFilter,
             SettingsAction.OpenAccessibilitySettings,
-            SettingsAction.OpenAppInfo -> Unit
+            SettingsAction.OpenAppInfo,
+            SettingsAction.SaveBackup,
+            SettingsAction.RestoreBackup -> Unit
+        }
+    }
+
+    /** Writes every setting to [file]. Returns whether it worked. */
+    suspend fun saveBackup(file: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val text = prefs.export()
+            val output = getApplication<Application>().contentResolver.openOutputStream(file, "wt")
+            output?.use { it.write(text.toByteArray()) } != null
+        } catch (e: IOException) {
+            Log.w("BetterKeyNav", "Couldn't save the backup", e)
+            false
+        } catch (e: SecurityException) {
+            Log.w("BetterKeyNav", "Couldn't save the backup", e)
+            false
+        }
+    }
+
+    /** Replaces every setting with the ones in [file]. Returns whether it was a backup. */
+    suspend fun restoreBackup(file: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val input = getApplication<Application>().contentResolver.openInputStream(file)
+            // The picker lists every file: stop early if this one is far too big for a backup.
+            val bytes = input?.use { stream ->
+                val buffer = ByteArray(MAX_BACKUP_BYTES + 1)
+                var size = 0
+                while (size < buffer.size) {
+                    val read = stream.read(buffer, size, buffer.size - size)
+                    if (read < 0) break
+                    size += read
+                }
+                buffer.copyOf(size)
+            }
+            bytes != null && bytes.size <= MAX_BACKUP_BYTES && prefs.restore(String(bytes))
+        } catch (e: IOException) {
+            Log.w("BetterKeyNav", "Couldn't read the backup", e)
+            false
+        } catch (e: SecurityException) {
+            Log.w("BetterKeyNav", "Couldn't read the backup", e)
+            false
         }
     }
 
@@ -171,6 +228,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             KeyBindingTarget.OK -> prefs.setOkKeyCode(keyCode)
             KeyBindingTarget.TOUCH_LOCK -> prefs.setTouchLockKeyCode(keyCode)
             KeyBindingTarget.GESTURE -> prefs.setGestureKeyCode(keyCode)
+            KeyBindingTarget.POINTER -> prefs.setPointerKeyCode(keyCode)
             KeyBindingTarget.DPAD_UP -> prefs.setDpadUpKeyCode(keyCode)
             KeyBindingTarget.DPAD_DOWN -> prefs.setDpadDownKeyCode(keyCode)
             KeyBindingTarget.DPAD_LEFT -> prefs.setDpadLeftKeyCode(keyCode)
@@ -200,6 +258,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             .sortedBy { it.label.lowercase() }
     }
 }
+
+private const val MAX_BACKUP_BYTES = 256 * 1024
 
 private data class GlobalActionKeyCodes(
     val openNotifications: Int?,

@@ -1,6 +1,7 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
 import android.view.KeyEvent as AndroidKeyEvent
+import android.view.ViewConfiguration
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +29,10 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import com.dpadwarrior.betterkeynav.accessibility.BetterKeyNavAccessibilityService
+import com.dpadwarrior.betterkeynav.accessibility.HoldKey
+import com.dpadwarrior.betterkeynav.shizuku.ShizukuState
 import com.dpadwarrior.betterkeynav.views.dpadFocusHighlight
+import kotlinx.coroutines.delay
 
 /**
  * Captures one hardware key for [target]. While the key area is focused the accessibility
@@ -50,6 +54,9 @@ fun KeyBindingDialog(
 ) {
     var capturedKeyCode by remember { mutableStateOf(currentKeyCode) }
     var isListening by remember { mutableStateOf(true) }
+    // The key that is down in the key area. Its UP ends the capture, or a hold would leave the
+    // buttons with a key still pressed.
+    var pressedKeyCode by remember { mutableStateOf<Int?>(null) }
     val listenFocusRequester = remember { FocusRequester() }
     val confirmFocusRequester = remember { FocusRequester() }
 
@@ -63,6 +70,13 @@ fun KeyBindingDialog(
         else confirmFocusRequester.requestFocus()
     }
 
+    LaunchedEffect(pressedKeyCode) {
+        val keyCode = pressedKeyCode ?: return@LaunchedEffect
+        if (!target.canBeHeld) return@LaunchedEffect
+        delay(ViewConfiguration.getLongPressTimeout().toLong())
+        capturedKeyCode = HoldKey.of(keyCode)
+    }
+
     val warning = capturedKeyCode?.let(warningFor)
 
     AlertDialog(
@@ -74,22 +88,42 @@ fun KeyBindingDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = if (isListening) "Press any key on your keyboard." else "Move up to press a different key.",
-                    style = MaterialTheme.typography.bodyMedium
+                    text = when {
+                        !isListening -> "Move up to press a different key."
+                        target.canBeHeld -> "Press a key, or hold it to use a long press."
+                        else -> "Press any key on your keyboard."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    // The longest one takes two lines: the dialog mustn't resize after a key.
+                    minLines = if (target.canBeHeld) 2 else 1,
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Box(
                     modifier = Modifier
                         .dpadFocusHighlight()
-                        .onFocusChanged { if (it.isFocused) isListening = true }
+                        .onFocusChanged {
+                            pressedKeyCode = null
+                            if (it.isFocused) isListening = true
+                        }
                         .focusRequester(listenFocusRequester)
                         .focusable()
                         .onKeyEvent { event ->
-                            if (!isListening || event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                            if (!isListening) return@onKeyEvent false
                             val keyCode = event.nativeKeyEvent.keyCode
                             // Back stays Back, so the dialog can always be dismissed.
                             if (keyCode == AndroidKeyEvent.KEYCODE_BACK) return@onKeyEvent false
-                            capturedKeyCode = keyCode
-                            isListening = false
+                            if (event.type == KeyEventType.KeyDown) {
+                                if (event.nativeKeyEvent.repeatCount == 0) {
+                                    capturedKeyCode = keyCode
+                                    pressedKeyCode = keyCode
+                                } else if (keyCode == pressedKeyCode && target.canBeHeld) {
+                                    // Not a repeat of a key pressed elsewhere, like the arrow that led here.
+                                    capturedKeyCode = HoldKey.of(keyCode)
+                                }
+                            } else if (event.type == KeyEventType.KeyUp && keyCode == pressedKeyCode) {
+                                pressedKeyCode = null
+                                isListening = false
+                            }
                             true
                         }
                         .padding(horizontal = 24.dp, vertical = 8.dp),
@@ -97,7 +131,7 @@ fun KeyBindingDialog(
                 ) {
                     KeyLabel(capturedKeyCode, textStyle = MaterialTheme.typography.headlineMedium)
                 }
-                // Reserves two lines so a warning appearing doesn't resize the dialog.
+                // Same here, for a warning that appears.
                 Text(
                     text = warning.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
@@ -123,5 +157,11 @@ fun KeyBindingDialog(
 /** The warning [KeyBindingDialog] shows for [keyCode] when binding it to [target]. */
 fun SettingsState.keyWarning(target: KeyBindingTarget, keyCode: Int): String? {
     val owner = KeyConflicts.ownersOf(keyCode, keyBindings, except = target).firstOrNull()
-    return owner?.let { "Already used by ${it.label}. Set will remove it there." }
+    if (owner != null) return "Already used by ${owner.label}. Set will remove it there."
+
+    // A press can only be told from a hold by keeping it from the app, and only Shizuku gives it back.
+    if (!HoldKey.isHold(keyCode) || shizukuState == ShizukuState.READY) return null
+    val key = HoldKey.keyCodeOf(keyCode)
+    val pressDoesSomething = keyBindings.any { (other, bound) -> other != target && bound == key }
+    return if (pressDoesSomething) null else "Without Shizuku, pressing ${KeyNames.of(key)} won't reach your apps."
 }

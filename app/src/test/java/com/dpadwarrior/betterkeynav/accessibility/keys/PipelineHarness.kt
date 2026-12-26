@@ -1,6 +1,7 @@
 package com.dpadwarrior.betterkeynav.accessibility.keys
 
 import android.view.KeyEvent
+import com.dpadwarrior.betterkeynav.accessibility.FrameTicker
 import com.dpadwarrior.betterkeynav.accessibility.GestureOverlay
 import com.dpadwarrior.betterkeynav.accessibility.HintOverlay
 import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePlan
@@ -12,6 +13,7 @@ import com.dpadwarrior.betterkeynav.accessibility.KeyScreen
 import com.dpadwarrior.betterkeynav.accessibility.Keyboard
 import com.dpadwarrior.betterkeynav.accessibility.LongPressTimer
 import com.dpadwarrior.betterkeynav.accessibility.MutableKeySettings
+import com.dpadwarrior.betterkeynav.accessibility.PointerOverlay
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpOverlay
 import com.dpadwarrior.betterkeynav.accessibility.ScreenNode
 import com.dpadwarrior.betterkeynav.accessibility.StatusToast
@@ -142,6 +144,12 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
 
     override fun activeRoot() = root
     override fun isImeVisible() = imeVisible
+
+    var screenArea = HintBounds(0, 0, 480, 640)
+    override fun screenArea() = screenArea
+
+    var inPhoneCall = false
+    override fun isInPhoneCall() = inPhoneCall
     override fun hintWindows(activeRoot: ScreenNode): List<HintWindow<ScreenNode>> = listOf(
         HintWindow(activeRoot, isActive = true, isSystemUi = false, layer = 0, HintBounds(0, 0, 1000, 2000))
     )
@@ -299,6 +307,38 @@ class FakeGestureOverlay : GestureOverlay {
     }
 }
 
+class FakePointerOverlay : PointerOverlay {
+    var shown = false
+    var point = GesturePoint(-1, -1)
+    var pressed = false
+
+    override fun show(point: GesturePoint, pressed: Boolean) {
+        shown = true
+        this.point = point
+        this.pressed = pressed
+    }
+
+    override fun hide() {
+        shown = false
+    }
+}
+
+class FakeTicker : FrameTicker {
+    private var onFrame: ((Long) -> Unit)? = null
+    val running get() = onFrame != null
+
+    override fun start(onFrame: (elapsedMs: Long) -> Unit) {
+        this.onFrame = onFrame
+    }
+
+    override fun stop() {
+        onFrame = null
+    }
+
+    /** Time passes, at 50 frames a second. */
+    fun run(ms: Int) = repeat(ms / 20) { onFrame?.invoke(20) }
+}
+
 class FakeBanner : InputModeBanner {
     var shown = false
     override fun show() {
@@ -370,6 +410,8 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
     val blocker = FakeTouchBlocker()
     val timer = FakeTimer()
     val gestureOverlay = FakeGestureOverlay()
+    val pointerOverlay = FakePointerOverlay()
+    val ticker = FakeTicker()
 
     private val injector by lazy {
         ShizukuKeyInjector(shizuku, onMain = { it() }, injectionExecutor = { it.run() })
@@ -377,7 +419,10 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
 
     // Lazy so a test can break Shizuku before the injector first looks at it.
     val pipeline by lazy {
-        KeyPipeline(screen, settings, FakeKeyboard, injector, overlay, banner, toast, blocker, timer, gestureOverlay)
+        KeyPipeline(
+            screen, settings, FakeKeyboard, injector, overlay, banner, toast, blocker, timer, gestureOverlay,
+            pointerOverlay, ticker,
+        )
     }
 
     // Like a real keyboard, every event carries the state of a held Alt key.

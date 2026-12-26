@@ -13,10 +13,16 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
 import com.dpadwarrior.betterkeynav.accessibility.HintAction
 import com.dpadwarrior.betterkeynav.accessibility.HintHoldAction
+import com.dpadwarrior.betterkeynav.accessibility.HoldKey
 import com.dpadwarrior.betterkeynav.accessibility.OverlayColor
 import com.dpadwarrior.betterkeynav.accessibility.OverlayStyle
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
+import com.dpadwarrior.betterkeynav.accessibility.pointer.PointerAcceleration
+import com.dpadwarrior.betterkeynav.accessibility.pointer.PointerSpeed
+import java.io.StringReader
+import java.util.Properties
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "app_prefs")
@@ -25,40 +31,55 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     constructor(context: Context) : this(context.applicationContext.dataStore)
 
-    private val APP_ENABLED = booleanPreferencesKey("app_enabled")
-    private val FOCUS_HIGHLIGHT_ENABLED = booleanPreferencesKey("focus_highlight_enabled")
-    private val FOCUS_HIGHLIGHT_APP_FILTER_MODE = stringPreferencesKey("focus_highlight_app_filter_mode")
-    private val FOCUS_HIGHLIGHT_APP_LIST = stringSetPreferencesKey("focus_highlight_app_list")
-    private val DPAD_MODE_ENABLED = booleanPreferencesKey("dpad_mode_enabled")
-    private val SCROLL_TALL_FOCUS_ENABLED = booleanPreferencesKey("scroll_tall_focus_enabled")
-    private val JUMP_TO_FIRST_KEY_CODE = intPreferencesKey("jump_to_first_key_code")
-    private val JUMP_TO_LAST_KEY_CODE = intPreferencesKey("jump_to_last_key_code")
-    private val QUICK_JUMP_KEY_CODE = intPreferencesKey("quick_jump_key_code")
-    private val QUICK_JUMP_HINT_STYLE = stringPreferencesKey("quick_jump_hint_style")
+    // Every setting is declared through these, so a new one can't be left out of the backup.
+    private val booleanKeys = mutableListOf<Preferences.Key<Boolean>>()
+    private val intKeys = mutableListOf<Preferences.Key<Int>>()
+    private val stringKeys = mutableListOf<Preferences.Key<String>>()
+    private val stringSetKeys = mutableListOf<Preferences.Key<Set<String>>>()
+
+    private fun booleanSetting(name: String) = booleanPreferencesKey(name).also { booleanKeys += it }
+    private fun intSetting(name: String) = intPreferencesKey(name).also { intKeys += it }
+    private fun stringSetting(name: String) = stringPreferencesKey(name).also { stringKeys += it }
+    private fun stringSetSetting(name: String) = stringSetPreferencesKey(name).also { stringSetKeys += it }
+
+    private val APP_ENABLED = booleanSetting("app_enabled")
+    private val FOCUS_HIGHLIGHT_ENABLED = booleanSetting("focus_highlight_enabled")
+    private val FOCUS_HIGHLIGHT_APP_FILTER_MODE = stringSetting("focus_highlight_app_filter_mode")
+    private val FOCUS_HIGHLIGHT_APP_LIST = stringSetSetting("focus_highlight_app_list")
+    private val DPAD_MODE_ENABLED = booleanSetting("dpad_mode_enabled")
+    private val SCROLL_TALL_FOCUS_ENABLED = booleanSetting("scroll_tall_focus_enabled")
+    private val JUMP_TO_FIRST_KEY_CODE = intSetting("jump_to_first_key_code")
+    private val JUMP_TO_LAST_KEY_CODE = intSetting("jump_to_last_key_code")
+    private val QUICK_JUMP_KEY_CODE = intSetting("quick_jump_key_code")
+    private val QUICK_JUMP_HINT_STYLE = stringSetting("quick_jump_hint_style")
     // Replaces the old "click_mode_key_code" toggle binding, which is intentionally not migrated:
     // a toggle key (often a letter or STAR) makes a poor held modifier.
-    private val CLICK_MODIFIER_KEY_CODE = intPreferencesKey("click_modifier_key_code")
-    private val HINT_TAP_ACTION = stringPreferencesKey("hint_tap_action")
-    private val HINT_HOLD_ACTION = stringPreferencesKey("hint_hold_action")
-    private val OVERLAY_COLOR = stringPreferencesKey("overlay_color")
-    private val OVERLAY_OPACITY = intPreferencesKey("overlay_opacity")
-    private val SIMULATED_TAP_APP_FILTER_MODE = stringPreferencesKey("simulated_tap_app_filter_mode")
-    private val SIMULATED_TAP_APP_LIST = stringSetPreferencesKey("simulated_tap_app_list")
-    private val OK_KEY_CODE = intPreferencesKey("ok_key_code")
-    private val OK_TOUCH_APP_FILTER_MODE = stringPreferencesKey("ok_touch_app_filter_mode")
-    private val OK_TOUCH_APP_LIST = stringSetPreferencesKey("ok_touch_app_list")
-    private val GESTURE_KEY_CODE = intPreferencesKey("gesture_key_code")
-    private val GESTURE_KEEP_OPEN = booleanPreferencesKey("gesture_keep_open")
-    private val TOUCH_LOCK_KEY_CODE = intPreferencesKey("touch_lock_key_code")
-    private val TOUCH_LOCK_APP_FILTER_MODE = stringPreferencesKey("touch_lock_app_filter_mode")
-    private val TOUCH_LOCK_APP_LIST = stringSetPreferencesKey("touch_lock_app_list")
-    private val DPAD_UP_KEY_CODE = intPreferencesKey("dpad_up_key_code")
-    private val DPAD_DOWN_KEY_CODE = intPreferencesKey("dpad_down_key_code")
-    private val DPAD_LEFT_KEY_CODE = intPreferencesKey("dpad_left_key_code")
-    private val DPAD_RIGHT_KEY_CODE = intPreferencesKey("dpad_right_key_code")
-    private val DPAD_SELECT_KEY_CODE = intPreferencesKey("dpad_select_key_code")
-    private val OPEN_NOTIFICATIONS_KEY_CODE = intPreferencesKey("open_notifications_key_code")
-    private val OPEN_QUICK_SETTINGS_KEY_CODE = intPreferencesKey("open_quick_settings_key_code")
+    private val CLICK_MODIFIER_KEY_CODE = intSetting("click_modifier_key_code")
+    private val HINT_TAP_ACTION = stringSetting("hint_tap_action")
+    private val HINT_HOLD_ACTION = stringSetting("hint_hold_action")
+    private val OVERLAY_COLOR = stringSetting("overlay_color")
+    private val OVERLAY_OPACITY = intSetting("overlay_opacity")
+    private val SIMULATED_TAP_APP_FILTER_MODE = stringSetting("simulated_tap_app_filter_mode")
+    private val SIMULATED_TAP_APP_LIST = stringSetSetting("simulated_tap_app_list")
+    private val OK_KEY_CODE = intSetting("ok_key_code")
+    private val OK_TOUCH_APP_FILTER_MODE = stringSetting("ok_touch_app_filter_mode")
+    private val OK_TOUCH_APP_LIST = stringSetSetting("ok_touch_app_list")
+    private val GESTURE_KEY_CODE = intSetting("gesture_key_code")
+    private val GESTURE_KEEP_OPEN = booleanSetting("gesture_keep_open")
+    private val POINTER_KEY_CODE = intSetting("pointer_key_code")
+    private val POINTER_SPEED = stringSetting("pointer_speed")
+    private val POINTER_ACCELERATION = stringSetting("pointer_acceleration")
+    private val PAUSE_DURING_CALLS = booleanSetting("pause_during_calls")
+    private val TOUCH_LOCK_KEY_CODE = intSetting("touch_lock_key_code")
+    private val TOUCH_LOCK_APP_FILTER_MODE = stringSetting("touch_lock_app_filter_mode")
+    private val TOUCH_LOCK_APP_LIST = stringSetSetting("touch_lock_app_list")
+    private val DPAD_UP_KEY_CODE = intSetting("dpad_up_key_code")
+    private val DPAD_DOWN_KEY_CODE = intSetting("dpad_down_key_code")
+    private val DPAD_LEFT_KEY_CODE = intSetting("dpad_left_key_code")
+    private val DPAD_RIGHT_KEY_CODE = intSetting("dpad_right_key_code")
+    private val DPAD_SELECT_KEY_CODE = intSetting("dpad_select_key_code")
+    private val OPEN_NOTIFICATIONS_KEY_CODE = intSetting("open_notifications_key_code")
+    private val OPEN_QUICK_SETTINGS_KEY_CODE = intSetting("open_quick_settings_key_code")
 
     private val NO_BINDING = -1
 
@@ -166,6 +187,23 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     val isGestureKeepOpen: Flow<Boolean> =
         dataStore.data.map { prefs -> prefs[GESTURE_KEEP_OPEN] ?: false }
+
+    val pointerKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[POINTER_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    val pointerSpeed: Flow<PointerSpeed> =
+        dataStore.data.map { prefs ->
+            PointerSpeed.entries.firstOrNull { it.name == prefs[POINTER_SPEED] } ?: PointerSpeed.NORMAL
+        }
+
+    val pointerAcceleration: Flow<PointerAcceleration> =
+        dataStore.data.map { prefs ->
+            PointerAcceleration.entries.firstOrNull { it.name == prefs[POINTER_ACCELERATION] }
+                ?: PointerAcceleration.NORMAL
+        }
+
+    val isPausedDuringCalls: Flow<Boolean> =
+        dataStore.data.map { prefs -> prefs[PAUSE_DURING_CALLS] ?: true }
 
     val touchLockKeyCode: Flow<Int?> =
         dataStore.data.map { prefs -> prefs[TOUCH_LOCK_KEY_CODE]?.takeIf { it != NO_BINDING } }
@@ -282,6 +320,22 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { prefs -> prefs[OK_TOUCH_APP_LIST] = packages }
     }
 
+    suspend fun setPointerKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[POINTER_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setPointerSpeed(speed: PointerSpeed) {
+        dataStore.edit { prefs -> prefs[POINTER_SPEED] = speed.name }
+    }
+
+    suspend fun setPointerAcceleration(acceleration: PointerAcceleration) {
+        dataStore.edit { prefs -> prefs[POINTER_ACCELERATION] = acceleration.name }
+    }
+
+    suspend fun setPausedDuringCalls(paused: Boolean) {
+        dataStore.edit { prefs -> prefs[PAUSE_DURING_CALLS] = paused }
+    }
+
     suspend fun setGestureKeepOpen(enabled: Boolean) {
         dataStore.edit { prefs -> prefs[GESTURE_KEEP_OPEN] = enabled }
     }
@@ -328,5 +382,65 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setOpenQuickSettingsKeyCode(keyCode: Int?) {
         dataStore.edit { prefs -> prefs[OPEN_QUICK_SETTINGS_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    /** Every setting that was ever changed, as the text of a backup file. */
+    suspend fun export(): String {
+        val prefs = dataStore.data.first()
+        val lines = booleanKeys.mapNotNull { key -> prefs[key]?.let { "${key.name}=$it" } } +
+            intKeys.mapNotNull { key -> prefs[key]?.let { "${key.name}=$it" } } +
+            stringKeys.mapNotNull { key -> prefs[key]?.let { "${key.name}=$it" } } +
+            stringSetKeys.mapNotNull { key -> prefs[key]?.let { "${key.name}=${it.sorted().joinToString(",")}" } }
+        return (listOf("# DumbKeyNav settings", "$BACKUP_FORMAT=1") + lines.sorted())
+            .joinToString("\n", postfix = "\n")
+    }
+
+    /**
+     * Replaces every setting with those of a backup made by [export]; the ones it doesn't name go
+     * back to their defaults. Returns false, changing nothing, if [text] isn't a backup.
+     *
+     * The file may come from someone else or have been edited, so what makes no sense is skipped.
+     */
+    suspend fun restore(text: String): Boolean {
+        val values = parseBackup(text) ?: return false
+        dataStore.edit { prefs ->
+            prefs.clear()
+            for (key in booleanKeys) values[key.name]?.toBooleanStrictOrNull()?.let { prefs[key] = it }
+            for (key in intKeys) values[key.name]?.toIntOrNull()?.takeIf { isValid(key, it) }?.let { prefs[key] = it }
+            for (key in stringKeys) values[key.name]?.takeIf { ENUM_NAME.matches(it) }?.let { prefs[key] = it }
+            for (key in stringSetKeys) values[key.name]?.let { list ->
+                prefs[key] = list.split(",").map { it.trim() }.filter { PACKAGE_NAME.matches(it) }.toSet()
+            }
+        }
+        return true
+    }
+
+    // Back can't be bound in the app either: without it there'd be no way out of most screens.
+    private fun isValid(key: Preferences.Key<Int>, value: Int): Boolean =
+        if (key == OVERLAY_OPACITY) value in OverlayStyle.MIN_OPACITY..100
+        else value == NO_BINDING || (value > 0 && HoldKey.keyCodeOf(value) != KeyEvent.KEYCODE_BACK &&
+            (!HoldKey.isHold(value) || key in holdableKeys))
+
+    /** Those a held key can be bound to, as KeyBindingTarget.canBeHeld says in the app. */
+    private val holdableKeys = setOf(
+        QUICK_JUMP_KEY_CODE, POINTER_KEY_CODE, GESTURE_KEY_CODE, JUMP_TO_FIRST_KEY_CODE,
+        JUMP_TO_LAST_KEY_CODE, OPEN_NOTIFICATIONS_KEY_CODE, OPEN_QUICK_SETTINGS_KEY_CODE,
+    )
+
+    private fun parseBackup(text: String): Map<String, String>? {
+        val lines = Properties()
+        try {
+            lines.load(StringReader(text.removePrefix("\uFEFF")))
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        if (lines.getProperty(BACKUP_FORMAT)?.trim()?.toIntOrNull() == null) return null
+        return lines.stringPropertyNames().associateWith { lines.getProperty(it).trim() }
+    }
+
+    private companion object {
+        const val BACKUP_FORMAT = "dumbkeynav_backup"
+        val ENUM_NAME = Regex("[A-Z_]+")
+        val PACKAGE_NAME = Regex("[A-Za-z0-9_.]+")
     }
 }

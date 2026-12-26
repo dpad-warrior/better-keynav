@@ -25,7 +25,7 @@ import com.dpadwarrior.betterkeynav.views.main.settings.FocusStop
 import com.dpadwarrior.betterkeynav.views.main.settings.FocusStops
 import com.dpadwarrior.betterkeynav.views.main.settings.MainSwitchBar
 import com.dpadwarrior.betterkeynav.views.main.settings.SettingsAction
-import com.dpadwarrior.betterkeynav.views.main.settings.SettingsList
+import com.dpadwarrior.betterkeynav.views.main.settings.SettingsHome
 import com.dpadwarrior.betterkeynav.views.main.settings.SettingsState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,7 +45,7 @@ fun MainScreen(
         // Wait a frame so rows composed in this same pass (e.g. right after the setup card
         // went away) are attached before focus is requested.
         withFrameNanos {}
-        if (!stops.request(stop)) stops.request(FocusStop.QUICK_JUMP_KEY)
+        stops.requestFirst(listOf(stop, FocusStop.PAGE_QUICK_JUMP))
         onPendingFocusHandled()
     }
 
@@ -80,7 +80,7 @@ fun MainScreen(
                 )
             }
 
-            SettingsList(state = settingsState, stops = stops, onAction = onAction)
+            SettingsHome(state = settingsState, stops = stops, onAction = onAction)
         }
     }
 }

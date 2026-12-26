@@ -7,10 +7,14 @@ import com.dpadwarrior.betterkeynav.BuildConfig
 import com.dpadwarrior.betterkeynav.accessibility.appconfigs.AppAccessibilityConfig
 import com.dpadwarrior.betterkeynav.accessibility.gestures.GestureGrid
 import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePlan
+import com.dpadwarrior.betterkeynav.accessibility.gestures.GesturePoint
 import com.dpadwarrior.betterkeynav.accessibility.gestures.GestureRecorder
 import com.dpadwarrior.betterkeynav.accessibility.hints.ClickModifier
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintAlphabet
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintBounds
+import com.dpadwarrior.betterkeynav.accessibility.pointer.PointerDirection
+import com.dpadwarrior.betterkeynav.accessibility.pointer.PointerMotion
+import com.dpadwarrior.betterkeynav.accessibility.pointer.PointerScroll
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintNodeSource
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintTarget
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintTargetCollector
@@ -38,6 +42,8 @@ class KeyPipeline(
     private val touchBlocker: TouchBlocker,
     private val longPressTimer: LongPressTimer,
     private val gestureOverlay: GestureOverlay,
+    private val pointerOverlay: PointerOverlay,
+    private val frameTicker: FrameTicker,
 ) {
 
     companion object {
@@ -93,6 +99,21 @@ class KeyPipeline(
         touchLockLongPressFired = true
         setTouchLocked(!touchLockEngaged)
     }
+
+    // A key with something bound to holding it (see [HoldKey]). As with Touch Lock, its DOWN is
+    // withheld until the timer or the UP tells which it is, or another key goes down, which makes
+    // it a press: the gesture key works held together with the grid's keys. Main thread only.
+    private var holdPendingDown: KeyInput? = null
+    private var holdFired: KeyInput? = null
+    private val holdRunnable = Runnable {
+        val down = holdPendingDown ?: return@Runnable
+        holdPendingDown = null
+        holdFired = down
+        handleKeyEvent(HeldKeyInput(down))
+    }
+
+    // Keys whose DOWN was withheld: the app must not see their UP.
+    private val withheldKeysDown = mutableSetOf<Int>()
 
     // Whether the user has Touch Lock switched on. The overlay is only actually up while this is
     // true AND the foreground app is one the lock applies to (per the app filter) - switching to
@@ -198,6 +219,26 @@ class KeyPipeline(
     // a press. Main thread only.
     private var scrollKeyUpToSwallow: Int? = null
 
+    // Non-null while the pointer is open. Not modal: it only takes the arrows, OK and the scroll
+    // keys, so Back and everything else still work under it. It steps aside while the user types
+    // (see [isPointerPaused]) and comes back. Main thread only.
+    private var pointer: PointerMotion? = null
+
+    // OK is down on the pointer: a tap on its UP, a long press once the timer fires.
+    private var pointerOkDown = false
+    private var pointerScrolling = false
+    private val pointerHoldRunnable = Runnable { touchAtPointer(long = true) }
+
+    // Like [quickJumpKeysDown], for keys the pointer consumed.
+    private val pointerKeysDown = mutableSetOf<Int>()
+
+    // While a phone call goes on every key belongs to it (unless the user turned that off): "press
+    // # to continue" has to reach the other end, whatever job # has here. Main thread only.
+    private var inPhoneCall = false
+
+    // Keys pressed during a call: their UPs go to the app too, even if the call has ended by then.
+    private val callKeysDown = mutableSetOf<Int>()
+
     // Letters give up to 26 hints per page (A-Z) instead of 10 (0-9) - handy on QWERTY hardware
     // keyboards where every hint is a single direct keypress with no modifier chord needed.
     // Fewer when some of those keys are remapped to the d-pad.
@@ -220,6 +261,20 @@ class KeyPipeline(
             return false
         }
 
+        // An UP without its DOWN here was pressed before the call, so it's still ours to swallow.
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (syncPhoneCall()) {
+                    callKeysDown += event.keyCode
+                    return false
+                }
+                callKeysDown -= event.keyCode
+            }
+            KeyEvent.ACTION_UP -> if (callKeysDown.remove(event.keyCode)) return false
+        }
+
+        if (handleHoldKey(event)) return true
+
         // The gesture grid owns every key, the touch lock key included.
         if (gestureRecorder == null && handleTouchLockKey(event)) return true
 
@@ -229,16 +284,50 @@ class KeyPipeline(
     /** A window appeared, disappeared or moved - including the on-screen keyboard. */
     fun onWindowsChanged() {
         if (settings.appEnabled) syncInputModeWithIme()
+        syncPhoneCall()
+        if (pointer != null) refreshPointer()
         if (touchLockEngaged) refreshTouchLockForApp()
     }
 
     fun onWindowStateChanged() {
+        syncPhoneCall()
         if (touchLockEngaged) refreshTouchLockForApp()
+    }
+
+    /** A phone call may have started or ended, or the setting about them changed. */
+    fun onPhoneCallChanged() {
+        syncPhoneCall()
+    }
+
+    /**
+     * Pauses everything that takes keys when a phone call starts. Touch Lock steps aside too, as
+     * its key can't unlock it during the call, and comes back afterwards. Returns whether a call
+     * is pausing the keys.
+     */
+    private fun syncPhoneCall(): Boolean {
+        val inCall = settings.appEnabled && settings.pauseDuringCalls && screen.isInPhoneCall()
+        if (inCall == inPhoneCall) return inCall
+        inPhoneCall = inCall
+        Log.d("BetterKeyNav", if (inCall) "Keys paused: phone call" else "Keys back after the phone call")
+        if (inCall) {
+            cancelOkPress()
+            cancelHold()
+            longPressTimer.cancel(touchLockLongPressRunnable)
+            touchLockPendingDown = null
+            exitGesture()
+            exitPointer()
+            if (quickJumpTargets != null) exitQuickJump()
+        }
+        syncTouchBlocking()
+        return inCall
     }
 
     fun onAppDisabled() {
         cancelOkPress()
+        cancelHold()
+        withheldKeysDown.clear()
         exitGesture()
+        exitPointer()
         exitQuickJump()
         isInputModeActive = false
         inputModeFromIme = false
@@ -249,6 +338,8 @@ class KeyPipeline(
     /** Hint keys must not outlive the screen: the next thing typed may be a lockscreen password. */
     fun onScreenOff() {
         cancelOkPress()
+        cancelHold()
+        exitPointer()
         if (gestureRecorder != null) {
             Log.d("BetterKeyNav", "Gesture grid closed: screen off")
             exitGesture()
@@ -264,6 +355,9 @@ class KeyPipeline(
         clickModifierDownConsumed = false
     }
 
+    /** Never leave the pointer on screen with no key that can close it. */
+    fun onPointerKeyRebound() = exitPointer()
+
     /** Never leave the screen locked with no key that can unlock it. */
     fun onTouchLockKeyRebound() = cancelTouchLock()
 
@@ -272,7 +366,9 @@ class KeyPipeline(
     /** Takes down everything the pipeline put on screen. */
     fun destroy() {
         cancelOkPress()
+        cancelHold()
         exitGesture()
+        exitPointer()
         exitQuickJump()
         inputModeBanner.hide()
         longPressTimer.cancel(touchLockLongPressRunnable)
@@ -310,6 +406,7 @@ class KeyPipeline(
      */
     private fun updateInputModeBanner() {
         if (isInputModeActive && quickJumpTargets == null) inputModeBanner.show() else inputModeBanner.hide()
+        if (pointer != null) refreshPointer()
     }
 
     /**
@@ -396,8 +493,71 @@ class KeyPipeline(
         return false
     }
 
+    /** Whether something is bound to holding [keyCode]. */
+    private fun hasHoldBinding(keyCode: Int): Boolean {
+        val held = HoldKey.of(keyCode)
+        return held == settings.quickJumpKeyCode || held == settings.gestureKeyCode ||
+            held == settings.pointerKeyCode || held == settings.jumpToFirstKeyCode ||
+            held == settings.jumpToLastKeyCode || held == settings.openNotificationsKeyCode ||
+            held == settings.openQuickSettingsKeyCode
+    }
+
+    /** Tells a press from a hold for the keys that have a job for each. True if consumed. */
+    private fun handleHoldKey(event: KeyInput): Boolean {
+        val keyCode = event.keyCode
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                // A new DOWN means an UP still awaited for this key was lost.
+                withheldKeysDown -= keyCode
+                if (holdFired?.keyCode == keyCode) holdFired = null
+                if (holdPendingDown?.keyCode == keyCode) cancelHold()
+                pressPendingHoldKey()
+
+                if (!hasHoldBinding(keyCode)) return false
+                // Quick Jump and the grid give keys their own meaning, held or not.
+                if (gestureRecorder != null || quickJumpTargets != null) return false
+                // Leave typing alone, as for Touch Lock.
+                if (isInputModeActive || screen.isImeVisible() || isSystemUiTextFieldFocused()) return false
+                withheldKeysDown += keyCode
+                holdPendingDown = event.copy()
+                longPressTimer.schedule(holdRunnable)
+                return true
+            }
+            KeyEvent.ACTION_UP -> {
+                if (!withheldKeysDown.remove(keyCode)) return false
+                val down = holdPendingDown
+                if (down?.keyCode == keyCode) {
+                    cancelHold()
+                    replayShortPress(down, event)
+                } else if (holdFired?.keyCode == keyCode) {
+                    holdFired = null
+                    handleKeyEvent(HeldKeyInput(event))
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Another key went down before the hold timeout: the key was pressed, not held. */
+    private fun pressPendingHoldKey() {
+        val down = holdPendingDown ?: return
+        cancelHold()
+        // Consumed: its UP goes the normal way too. Otherwise the app got the whole press here.
+        if (handleKeyEvent(down)) withheldKeysDown -= down.keyCode else forwardPress(down.keyCode)
+    }
+
+    private fun cancelHold() {
+        longPressTimer.cancel(holdRunnable)
+        holdPendingDown = null
+    }
+
+    /** Whether [keyCode] is the physical key of [binding], held or not. */
+    private fun isKeyOf(binding: Int?, keyCode: Int): Boolean =
+        binding != null && (keyCode == binding || keyCode == HoldKey.keyCodeOf(binding))
+
     /**
-     * A short press of the Touch Lock key keeps the key's normal meaning: run it through the
+     * A short press of a key withheld to see if it's held keeps the key's normal meaning: run it through the
      * regular pipeline (so it still triggers any other BetterKeyNav binding on the same key), and
      * if nothing there wants it, forward it to the foreground app via Shizuku. Without Shizuku
      * there's no way to un-swallow a key from an accessibility service, so the press is dropped.
@@ -405,11 +565,14 @@ class KeyPipeline(
     private fun replayShortPress(down: KeyInput, up: KeyInput) {
         val consumed = handleKeyEvent(down)
         handleKeyEvent(up)
-        if (consumed) return
-        if (injector.sendKeyEvent(down.keyCode)) {
-            if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "Touch lock key short press forwarded to app: ${down.keyCode}")
+        if (!consumed) forwardPress(down.keyCode)
+    }
+
+    private fun forwardPress(keyCode: Int) {
+        if (injector.sendKeyEvent(keyCode)) {
+            if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "Short press forwarded to app: $keyCode")
         } else {
-            Log.d("BetterKeyNav", "Touch lock key short press dropped (Shizuku ${injector.state.value})")
+            Log.d("BetterKeyNav", "Short press dropped (Shizuku ${injector.state.value})")
         }
     }
 
@@ -452,7 +615,7 @@ class KeyPipeline(
     }
 
     private fun syncTouchBlocking() {
-        val shouldBlock = touchLockEngaged && isTouchLockAppliedTo(touchLockForegroundPackage)
+        val shouldBlock = touchLockEngaged && !inPhoneCall && isTouchLockAppliedTo(touchLockForegroundPackage)
         if (shouldBlock == touchBlockingActive) return
         touchBlockingActive = shouldBlock
         if (shouldBlock) {
@@ -519,6 +682,8 @@ class KeyPipeline(
         }
         if (event.action == KeyEvent.ACTION_DOWN) gestureKeysDown -= event.keyCode
         if (event.action == KeyEvent.ACTION_UP && gestureKeysDown.remove(event.keyCode)) return true
+
+        if (handlePointerKey(event)) return true
 
         // The click modifier (held state already tracked in trackClickModifier). During a hint
         // session its DOWN is consumed - it only switches the mode, never picks a hint or
@@ -754,6 +919,13 @@ class KeyPipeline(
                     return true
                 }
 
+                val pointerKey = settings.pointerKeyCode
+                if (!isSystemUi && pointerKey != null && event.keyCode == pointerKey) {
+                    enterPointer(event)
+                    rootNode.recycle()
+                    return true
+                }
+
                 val quickJumpKey = settings.quickJumpKeyCode
                 if (quickJumpKey != null && event.keyCode == quickJumpKey) {
                     // rootNode isn't recycled: it may itself be one of the held hint targets.
@@ -908,6 +1080,7 @@ class KeyPipeline(
     }
 
     private fun enterQuickJump(rootNode: ScreenNode, triggerEvent: KeyInput) {
+        exitPointer()
         val alphabet = buildHintAlphabet(triggerEvent)
         // The trigger's DOWN is consumed even when no session opens, so its UP must be too.
         quickJumpKeysDown += triggerEvent.keyCode
@@ -1063,7 +1236,7 @@ class KeyPipeline(
         }
 
         // The toggle key cancels the active session.
-        if (event.keyCode == settings.quickJumpKeyCode) {
+        if (isKeyOf(settings.quickJumpKeyCode, event.keyCode)) {
             Log.d("BetterKeyNav", "Quick Jump cancelled via toggle key")
             exitQuickJump()
             return
@@ -1323,6 +1496,7 @@ class KeyPipeline(
             statusToast.show("Gestures are off while touch is locked")
             return
         }
+        exitPointer()
         gestureGrid = GestureGrid(screen.gestureArea(rootNode))
         gestureRecorder = GestureRecorder()
         gestureTriggerHeld = true
@@ -1344,7 +1518,7 @@ class KeyPipeline(
 
     /** Volume and call keys keep working under a grid that stays open, unless they have a job in it. */
     private fun passesOpenGestureGrid(keyCode: Int): Boolean =
-        keepGestureGridOpen && keyCode in PHONE_KEYS && keyCode != settings.gestureKeyCode &&
+        keepGestureGridOpen && keyCode in PHONE_KEYS && !isKeyOf(settings.gestureKeyCode, keyCode) &&
             !isConfirmKey(keyCode) &&
             !isRemappedDpadKey(keyCode, settings.dpadUpKeyCode) &&
             !isRemappedDpadKey(keyCode, settings.dpadDownKeyCode) &&
@@ -1367,7 +1541,7 @@ class KeyPipeline(
 
     private fun handleGestureKeyEvent(event: KeyInput) {
         val recorder = gestureRecorder ?: return
-        val trigger = settings.gestureKeyCode
+        val isTrigger = isKeyOf(settings.gestureKeyCode, event.keyCode)
         when (event.action) {
             KeyEvent.ACTION_DOWN -> gestureKeysDown += event.keyCode
             KeyEvent.ACTION_UP -> gestureKeysDown -= event.keyCode
@@ -1378,7 +1552,7 @@ class KeyPipeline(
                 longPressTimer.cancel(gestureHoldRunnable)
                 gestureHeldKey = null
             }
-            if (event.keyCode == trigger && gestureTriggerHeld) {
+            if (isTrigger && gestureTriggerHeld) {
                 gestureTriggerHeld = false
                 // Let go with nothing typed: the grid stays open for typing at leisure.
                 if (recorder.isEmpty) refreshGestureOverlay() else runGesture()
@@ -1388,7 +1562,7 @@ class KeyPipeline(
         if (event.action != KeyEvent.ACTION_DOWN) return
 
         if (keepGestureGridOpen) {
-            if (event.keyCode == trigger) {
+            if (isTrigger) {
                 Log.d("BetterKeyNav", "Gesture grid closed via its key")
                 exitGesture()
                 return
@@ -1405,7 +1579,7 @@ class KeyPipeline(
             return
         }
         // The gesture key comes first, even when it's a grid key itself (# or *): it confirms.
-        if (event.keyCode == trigger || isConfirmKey(event.keyCode)) {
+        if (isTrigger || isConfirmKey(event.keyCode)) {
             runGesture()
             return
         }
@@ -1522,7 +1696,7 @@ class KeyPipeline(
     private fun refreshGestureOverlay() {
         val grid = gestureGrid ?: return
         val recorder = gestureRecorder ?: return
-        val keyName = settings.gestureKeyCode?.let { keyboard.keyName(it) } ?: "the gesture key"
+        val keyName = settings.gestureKeyCode?.let { keyboard.keyName(HoldKey.keyCodeOf(it)) } ?: "the gesture key"
         val plan = recorder.plan(grid)
         val title = plan?.let { "Gesture: ${it.name.lowercase()}" } ?: "Gesture grid"
         val detail = when {
@@ -1548,6 +1722,186 @@ class KeyPipeline(
                 stepsName(turn, "Twirl right", "Twirl left"),
             ).joinToString(" + ")
         }
+
+    private fun enterPointer(triggerEvent: KeyInput) {
+        pointerKeysDown += triggerEvent.keyCode
+        if (touchBlockingActive) {
+            statusToast.show("The pointer is off while touch is locked")
+            return
+        }
+        pointer = PointerMotion(screen.screenArea())
+        refreshPointer()
+        val keyName = keyboard.keyName(HoldKey.keyCodeOf(triggerEvent.keyCode))
+        statusToast.show(
+            if (HoldKey.isHold(triggerEvent.keyCode)) "Pointer on. Hold $keyName to close it"
+            else "Pointer on. $keyName closes it"
+        )
+        Log.d("BetterKeyNav", "Pointer opened")
+    }
+
+    private fun exitPointer() {
+        if (pointer == null) return
+        frameTicker.stop()
+        longPressTimer.cancel(pointerHoldRunnable)
+        pointer = null
+        pointerOkDown = false
+        pointerScrolling = false
+        pointerOverlay.hide()
+        Log.d("BetterKeyNav", "Pointer closed")
+    }
+
+    /** While the user types, every key belongs to the text. */
+    private fun isPointerPaused(): Boolean =
+        isInputModeActive || quickJumpTargets != null || screen.isImeVisible() || isSystemUiTextFieldFocused()
+
+    private fun refreshPointer() {
+        val pointer = pointer ?: return
+        if (isPointerPaused()) {
+            stopPointer()
+            pointerOverlay.hide()
+        } else {
+            pointerOverlay.show(pointer.point, pointerOkDown)
+        }
+    }
+
+    /** Forgets the keys held on the pointer, leaving it where it is. */
+    private fun stopPointer() {
+        frameTicker.stop()
+        pointer?.stop()
+        longPressTimer.cancel(pointerHoldRunnable)
+        pointerOkDown = false
+    }
+
+    /** The pointer's own keys, while it's open. Returns true if the event was consumed. */
+    private fun handlePointerKey(event: KeyInput): Boolean {
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (!pointerKeysDown.remove(event.keyCode)) return false
+            pointerDirectionFor(event.keyCode)?.let { direction ->
+                pointer?.release(direction)
+                if (pointer?.isMoving == false) frameTicker.stop()
+            }
+            if (isPointerOkKey(event.keyCode) && pointerOkDown) touchAtPointer(long = false)
+            return true
+        }
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        // A new DOWN means an UP still awaited for this key was lost.
+        pointerKeysDown -= event.keyCode
+        val pointer = pointer ?: return false
+        if (isPointerPaused()) return false
+
+        val direction = pointerDirectionFor(event.keyCode)
+        val scroll = pointerScrollFor(event)
+        when {
+            event.keyCode == settings.pointerKeyCode -> exitPointer()
+            direction != null -> {
+                pointer.moveInto(screen.screenArea())
+                pointer.press(direction)
+                pointerOverlay.show(pointer.point, pointerOkDown)
+                frameTicker.start(::onPointerFrame)
+            }
+            isPointerOkKey(event.keyCode) -> {
+                pointerOkDown = true
+                longPressTimer.schedule(pointerHoldRunnable)
+                pointerOverlay.show(pointer.point, pressed = true)
+            }
+            scroll != null -> scrollAtPointer(pointer, scroll)
+            else -> return false
+        }
+        pointerKeysDown += event.keyCode
+        return true
+    }
+
+    private fun onPointerFrame(elapsedMs: Long) {
+        val pointer = pointer
+        // At the edge there's nothing left to do, even if the key's UP never comes.
+        if (pointer == null || !pointer.step(elapsedMs, settings.pointerSpeed, settings.pointerAcceleration)) {
+            frameTicker.stop()
+            return
+        }
+        pointerOverlay.show(pointer.point, pointerOkDown)
+    }
+
+    private fun pointerDirectionFor(keyCode: Int): PointerDirection? = when {
+        keyCode == KeyEvent.KEYCODE_DPAD_UP || isRemappedDpadKey(keyCode, settings.dpadUpKeyCode) -> PointerDirection.UP
+        keyCode == KeyEvent.KEYCODE_DPAD_DOWN || isRemappedDpadKey(keyCode, settings.dpadDownKeyCode) -> PointerDirection.DOWN
+        keyCode == KeyEvent.KEYCODE_DPAD_LEFT || isRemappedDpadKey(keyCode, settings.dpadLeftKeyCode) -> PointerDirection.LEFT
+        keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || isRemappedDpadKey(keyCode, settings.dpadRightKeyCode) -> PointerDirection.RIGHT
+        else -> null
+    }
+
+    private fun isPointerOkKey(keyCode: Int): Boolean = isConfirmKey(keyCode) || keyCode == settings.okKeyCode
+
+    /** 2, 4, 6 and 8 scroll, as the arrows they are on a keypad. Not on the lockscreen: a PIN has them too. */
+    private fun pointerScrollFor(event: KeyInput): PointerDirection? {
+        val direction = when (gestureCellFor(event)) {
+            '2' -> PointerDirection.UP
+            '4' -> PointerDirection.LEFT
+            '6' -> PointerDirection.RIGHT
+            '8' -> PointerDirection.DOWN
+            else -> return null
+        }
+        val root = screen.activeRoot() ?: return direction
+        val isSystemUi = root.packageName?.toString() == SYSTEM_UI_PACKAGE
+        root.recycle()
+        return direction.takeUnless { isSystemUi }
+    }
+
+    private fun scrollAtPointer(pointer: PointerMotion, direction: PointerDirection) {
+        if (touchBlockingActive) {
+            statusToast.show("The pointer is off while touch is locked")
+            return
+        }
+        // Another swipe would cut this one short.
+        if (pointerScrolling) return
+        pointer.moveInto(screen.screenArea())
+        val root = screen.activeRoot()
+        val path = PointerScroll.path(root, pointer, direction)
+        root?.recycle()
+        if (path == null) {
+            statusToast.show("Nothing to scroll ${direction.name.lowercase()} here")
+            return
+        }
+        pointerScrolling = true
+        val plan = GesturePlan.Swipe(path, slow = false)
+        if (!screen.performGesture(plan) { pointerScrolling = false }) pointerScrolling = false
+    }
+
+    private fun touchAtPointer(long: Boolean) {
+        longPressTimer.cancel(pointerHoldRunnable)
+        pointerOkDown = false
+        val point = pointer?.point ?: return
+        if (isPointerPaused()) return
+        if (touchBlockingActive) {
+            statusToast.show("The pointer is off while touch is locked")
+        } else {
+            val bounds = HintBounds(point.x, point.y, point.x, point.y)
+            // Never log where: on the lockscreen that would give away a PIN.
+            val dispatched = screen.tap(bounds, long) { if (!long) startTypingAt(point) }
+            Log.d("BetterKeyNav", "Pointer ${if (long) "long press" else "tap"} dispatched: $dispatched")
+        }
+        refreshPointer()
+    }
+
+    /**
+     * Touching a text field starts editing it, as when Quick Jump clicks one. Where a keyboard
+     * opens on screen Input Mode starts by itself; this is for phones that only have real keys.
+     */
+    private fun startTypingAt(point: GesturePoint) {
+        if (pointer == null || isInputModeActive) return
+        val root = screen.activeRoot() ?: return
+        val focused = root.findInputFocus()
+        val bounds = focused?.boundsInScreen()
+        val isTouched = bounds != null && point.x in bounds.left until bounds.right &&
+            point.y in bounds.top until bounds.bottom
+        if (focused?.isEditable == true && isTouched && root.packageName?.toString() != SYSTEM_UI_PACKAGE) {
+            Log.d("BetterKeyNav", "Input mode entered via the pointer")
+            isInputModeActive = true
+            inputModeFromIme = false
+            updateInputModeBanner()
+        }
+        focused?.recycle()
+        root.recycle()
+    }
 
     private fun findFirstFocusable(node: ScreenNode): ScreenNode? {
         if (node.isFocusable) return node
