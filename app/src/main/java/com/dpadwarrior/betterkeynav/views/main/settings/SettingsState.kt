@@ -2,6 +2,8 @@ package com.dpadwarrior.betterkeynav.views.main.settings
 
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
+import com.dpadwarrior.betterkeynav.accessibility.SwipeMode
+import com.dpadwarrior.betterkeynav.accessibility.SwipeTrigger
 import com.dpadwarrior.betterkeynav.shizuku.ShizukuState
 
 data class SettingsState(
@@ -19,6 +21,19 @@ data class SettingsState(
     val touchLockKeyCode: Int? = null,
     val touchLockAppFilterMode: AppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED,
     val touchLockAppList: Set<String> = emptySet(),
+    val swipeMode: SwipeMode = SwipeMode.HOLD,
+    val swipeTrigger: SwipeTrigger = SwipeTrigger.DEDICATED,
+    val swipeModeKey: Int? = null,
+    val swipeModifierKey: Int? = null,
+    val tap: Int? = null,
+    val swipeUp: Int? = null,
+    val swipeDown: Int? = null,
+    val swipeLeft: Int? = null,
+    val swipeRight: Int? = null,
+    val pinchOut: Int? = null,
+    val pinchIn: Int? = null,
+    val rotateCw: Int? = null,
+    val rotateCcw: Int? = null,
     val dpadUp: Int? = null,
     val dpadDown: Int? = null,
     val dpadLeft: Int? = null,
@@ -37,6 +52,17 @@ data class SettingsState(
             KeyBindingTarget.JUMP_TO_FIRST to jumpToFirst,
             KeyBindingTarget.JUMP_TO_LAST to jumpToLast,
             KeyBindingTarget.TOUCH_LOCK to touchLockKeyCode,
+            KeyBindingTarget.SWIPE_MODE to swipeModeKey,
+            KeyBindingTarget.SWIPE_MODIFIER to swipeModifierKey,
+            KeyBindingTarget.TAP to tap,
+            KeyBindingTarget.SWIPE_UP to swipeUp,
+            KeyBindingTarget.SWIPE_DOWN to swipeDown,
+            KeyBindingTarget.SWIPE_LEFT to swipeLeft,
+            KeyBindingTarget.SWIPE_RIGHT to swipeRight,
+            KeyBindingTarget.PINCH_OUT to pinchOut,
+            KeyBindingTarget.PINCH_IN to pinchIn,
+            KeyBindingTarget.ROTATE_CW to rotateCw,
+            KeyBindingTarget.ROTATE_CCW to rotateCcw,
             KeyBindingTarget.DPAD_UP to dpadUp,
             KeyBindingTarget.DPAD_DOWN to dpadDown,
             KeyBindingTarget.DPAD_LEFT to dpadLeft,
@@ -45,6 +71,20 @@ data class SettingsState(
             KeyBindingTarget.OPEN_NOTIFICATIONS to openNotifications,
             KeyBindingTarget.OPEN_QUICK_SETTINGS to openQuickSettings
         )
+
+    /**
+     * [keyBindings] without the ones the current [swipeTrigger] leaves inactive: those stay
+     * saved but clash with nothing - see [KeyConflicts.activeBindings].
+     */
+    val activeKeyBindings: Map<KeyBindingTarget, Int?>
+        get() = KeyConflicts.activeBindings(keyBindings, swipeTrigger)
+
+    /**
+     * The targets binding [keyCode] to [target] must unbind: unlike the displayed conflicts, this
+     * also counts hidden bindings, which would clash once the swipe trigger is switched back.
+     */
+    fun keyOwners(target: KeyBindingTarget, keyCode: Int): List<KeyBindingTarget> =
+        KeyConflicts.ownersOf(keyCode, keyBindings, except = target)
 
     fun keyCodeFor(target: KeyBindingTarget): Int? = keyBindings[target]
 

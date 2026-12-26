@@ -26,13 +26,17 @@ import com.dpadwarrior.betterkeynav.accessibility.BetterKeyNavAccessibilityServi
 import com.dpadwarrior.betterkeynav.views.BetterKeyNavTheme
 import com.dpadwarrior.betterkeynav.views.main.settings.AppFilterFeature
 import com.dpadwarrior.betterkeynav.views.main.settings.AppFilterScreen
+import com.dpadwarrior.betterkeynav.views.main.settings.DpadScreen
 import com.dpadwarrior.betterkeynav.views.main.settings.FocusStop
 import com.dpadwarrior.betterkeynav.views.main.settings.FocusStops
+import com.dpadwarrior.betterkeynav.views.main.settings.GesturesScreen
 import com.dpadwarrior.betterkeynav.views.main.settings.SettingsAction
 import com.dpadwarrior.betterkeynav.views.main.settings.SettingsViewModel
 
 private enum class Screen(val feature: AppFilterFeature? = null) {
     MAIN,
+    GESTURES,
+    DPAD_REMAPPING,
     FOCUS_HIGHLIGHT_APP_FILTER(AppFilterFeature.FOCUS_HIGHLIGHT),
     TOUCH_LOCK_APP_FILTER(AppFilterFeature.TOUCH_LOCK)
 }
@@ -111,6 +115,8 @@ class MainView : ComponentActivity() {
                 val onAction: (SettingsAction) -> Unit = { action ->
                     when (action) {
                         is SettingsAction.OpenAppFilter -> screen = action.feature.screen
+                        SettingsAction.OpenGestures -> screen = Screen.GESTURES
+                        SettingsAction.OpenDpadRemapping -> screen = Screen.DPAD_REMAPPING
                         SettingsAction.OpenAccessibilitySettings -> {
                             lastSetupStep = FocusStop.SETUP_ACCESSIBILITY
                             setupTripPending = true
@@ -144,6 +150,16 @@ class MainView : ComponentActivity() {
                             onPendingFocusHandled = { pendingFocus = null }
                         )
                     }
+                    Screen.GESTURES -> GesturesScreen(
+                        state = settingsState,
+                        onAction = onAction,
+                        onBack = leaveSubScreen
+                    )
+                    Screen.DPAD_REMAPPING -> DpadScreen(
+                        state = settingsState,
+                        onAction = onAction,
+                        onBack = leaveSubScreen
+                    )
                     else -> {
                         val feature = checkNotNull(current.feature)
                         AppFilterScreen(

@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.dpadwarrior.betterkeynav.BuildConfig
 import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
@@ -28,6 +29,7 @@ import com.dpadwarrior.betterkeynav.accessibility.scroll.toScrollNode
 class KeyEventInput(private val event: KeyEvent) : KeyInput {
     override val action get() = event.action
     override val keyCode get() = event.keyCode
+    override val repeatCount get() = event.repeatCount
     override val metaState get() = event.metaState
     override val deviceId get() = event.deviceId
     override val unicodeChar get() = event.unicodeChar
@@ -132,6 +134,155 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
         ?.let(::AccessibilityScreenNode)
 
     override fun performGlobalAction(action: Int) = service.performGlobalAction(action)
+
+    private val gestures by lazy { GestureDispatcher(service) }
+    private val handler = Handler(Looper.getMainLooper())
+
+    // Where focus goes back once a gesture ends (see FocusRestore): the focused element's
+    // on-screen centre, in the window the gesture started in.
+    private var restorePoint: GesturePoint? = null
+    private var gestureWindowId = -1
+    private var restorePending = false
+    // The element the last restore focused. The app applies that late, so until it does the
+    // reported focus is still the list; null once a restore focuses nothing.
+    private var lastRestored: GestureBounds? = null
+    private val restoreFocus = Runnable { restoreFocusAfterGesture() }
+
+    // A press that came while the previous gesture was still finishing; it starts once that one
+    // is done.
+    private class QueuedGesture(val label: String, val begin: (GestureBounds) -> Boolean) {
+        // Its key came up before it started.
+        var released = false
+    }
+    private var queued: QueuedGesture? = null
+
+    override fun startSwipe(root: ScreenNode, direction: SwipeDirection, mode: SwipeMode) =
+        start(root, "Swipe $direction") { gestures.startSwipe(it, direction, mode, ::onGestureDone) }
+
+    override fun startPinch(root: ScreenNode, direction: PinchDirection, mode: SwipeMode) =
+        start(root, "Pinch $direction") { gestures.startPinch(it, direction, mode, ::onGestureDone) }
+
+    override fun startRotate(root: ScreenNode, direction: RotateDirection, mode: SwipeMode) =
+        start(root, "Rotate $direction") { gestures.startRotate(it, direction, mode, ::onGestureDone) }
+
+    override fun startTap(root: ScreenNode) =
+        start(root, "Tap") { gestures.startPress(it, ::onGestureDone) }
+
+    override fun endGesture() {
+        val waiting = queued
+        if (waiting != null) waiting.released = true else gestures.release()
+    }
+
+    private fun start(root: ScreenNode, label: String, begin: (GestureBounds) -> Boolean): Boolean {
+        if (gestures.isBusy) return queue(QueuedGesture(label, begin))
+        restoreFocusIfPending()
+        return beginGesture(root, QueuedGesture(label, begin))
+    }
+
+    /** Runs [next] once the gesture that's finishing is done. Dropped while a gesture is held. */
+    private fun queue(next: QueuedGesture): Boolean {
+        if (gestures.isHeld) {
+            if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "Gesture: a gesture is held, skipping")
+            return false
+        }
+        queued = next
+        return true
+    }
+
+    override fun isGestureActive() = gestures.isBusy || queued != null
+
+    override fun settleGesture() {
+        restoreFocusIfPending()
+    }
+
+    /** A quick repeat press: put focus back first, or there'd be nothing focused to act on. */
+    private fun restoreFocusIfPending() {
+        if (!restorePending) return
+        handler.removeCallbacks(restoreFocus)
+        restoreFocusAfterGesture()
+    }
+
+    private fun beginGesture(root: ScreenNode, gesture: QueuedGesture): Boolean {
+        val bounds = focusedBounds(root, gesture.label) ?: return false
+        return gesture.begin(bounds)
+    }
+
+    /**
+     * The gesture target's screen bounds, noting where to put focus back afterwards. The app applies
+     * our restore a moment late, so what it reports can still be the list; see FocusRestore.gestureTarget.
+     */
+    private fun focusedBounds(root: ScreenNode, label: String): GestureBounds? {
+        val focused = root.findInputFocus()
+        val reported = focused?.boundsInScreen()?.toGestureBounds()
+        // A restore in another window (the user has since opened something) says nothing here.
+        val sameWindow = focused == null || (focused as AccessibilityScreenNode).node.windowId == gestureWindowId
+        val bounds = FocusRestore.gestureTarget(reported, lastRestored.takeIf { sameWindow })
+        if (bounds == null) {
+            if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "$label: no focused element")
+            focused?.recycle()
+            return null
+        }
+        if (bounds != reported && BuildConfig.DEBUG) {
+            Log.d("BetterKeyNav", "$label: target is the restored element, app reported $reported")
+        }
+        noteRestorePoint(bounds)
+        if (focused != null) {
+            if (bounds == reported) gestureWindowId = (focused as AccessibilityScreenNode).node.windowId
+            focused.recycle()
+        }
+        return bounds
+    }
+
+    private fun noteRestorePoint(bounds: GestureBounds) {
+        val metrics = service.resources.displayMetrics
+        restorePoint = TapGeometry.tapPoint(bounds, metrics.widthPixels, metrics.heightPixels)
+    }
+
+    private fun onGestureDone() {
+        val next = queued
+        if (next == null) {
+            // Give the content a moment to settle (a fling, a swiped-away row) before looking.
+            restorePending = true
+            handler.postDelayed(restoreFocus, RESTORE_FOCUS_DELAY_MS)
+            return
+        }
+        queued = null
+        restoreFocusAfterGesture()
+        val root = activeRoot() ?: return
+        if (beginGesture(root, next) && next.released) gestures.release()
+    }
+
+    /**
+     * The touch put the app in touch mode, which can take focus off a row and hand it to the list.
+     * Focus the element now at the old focus's spot; ACTION_FOCUS also leaves touch mode.
+     * Remembers that element's bounds in [lastRestored], or null if nothing was focused.
+     */
+    private fun restoreFocusAfterGesture() {
+        restorePending = false
+        lastRestored = null
+        val point = restorePoint ?: return
+        restorePoint = null
+        val root = service.rootInActiveWindow ?: return
+        if (root.windowId != gestureWindowId) {
+            if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "Gesture: window changed, focus left alone")
+            return
+        }
+        val target = FocusRestore.focusableAt(AccessibilityScreenNode(root), point.x, point.y)
+            as? AccessibilityScreenNode
+        val focused = target?.let { it.node.isFocused || it.focus() }
+        if (BuildConfig.DEBUG) {
+            Log.d("BetterKeyNav", "Gesture: focus at $point -> ${target?.node?.className} ${target?.boundsInScreen()}: $focused")
+        }
+        if (target == null || focused != true) return
+        lastRestored = target.boundsInScreen().toGestureBounds()
+        target.recycle()
+    }
+
+    private fun HintBounds.toGestureBounds() = GestureBounds(left, top, right, bottom)
+
+    private companion object {
+        const val RESTORE_FOCUS_DELAY_MS = 150L
+    }
 }
 
 object AndroidKeyboard : Keyboard {

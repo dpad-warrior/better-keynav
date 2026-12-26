@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 
-/** Every D-pad focus stop on the main screen that code moves focus to. */
+/** Every D-pad focus stop, on the main screen or a sub-screen, that code moves focus to. */
 enum class FocusStop {
     SETUP_APP_INFO,
     SETUP_ACCESSIBILITY,
@@ -21,6 +21,21 @@ enum class FocusStop {
     FOCUS_HIGHLIGHT_APPS,
     TOUCH_LOCK_KEY,
     TOUCH_LOCK_APPS,
+    GESTURES,
+    SWIPE_TRIGGER,
+    SWIPE_MODE,
+    SWIPE_MODE_KEY,
+    SWIPE_MODIFIER,
+    TAP,
+    SWIPE_UP,
+    SWIPE_DOWN,
+    SWIPE_LEFT,
+    SWIPE_RIGHT,
+    PINCH_OUT,
+    PINCH_IN,
+    ROTATE_CW,
+    ROTATE_CCW,
+    DPAD_REMAPPING,
     DPAD_MODE,
     SHIZUKU_STATUS,
     DPAD_UP,
@@ -33,7 +48,7 @@ enum class FocusStop {
 }
 
 /**
- * Focus requesters and the last focused stop for the main screen. Owned by the activity rather
+ * Focus requesters and the last focused stop for a screen. Owned by the activity rather
  * than the screen, so it outlives a trip to a sub-screen and focus can be put back on the row
  * the user left from.
  */

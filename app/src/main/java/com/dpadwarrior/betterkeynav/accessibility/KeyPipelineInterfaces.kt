@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 interface KeyInput {
     val action: Int
     val keyCode: Int
+    val repeatCount: Int
     val metaState: Int
     val deviceId: Int
     val unicodeChar: Int
@@ -60,6 +61,46 @@ interface KeyScreen {
     fun elementOverride(elementType: AppAccessibilityConfig.ElementType, root: ScreenNode): ScreenNode?
 
     fun performGlobalAction(action: Int): Boolean
+
+    /**
+     * Puts a finger down inside the focused element under [root] and swipes in [direction]: in
+     * [SwipeMode.HOLD] it keeps moving until [endGesture] or the edge of the screen, in
+     * [SwipeMode.QUICK] it does one fixed swipe and [endGesture] has nothing to stop.
+     * Returns false if nothing was dispatched (no focused element, no usable area, another
+     * gesture still held).
+     */
+    fun startSwipe(root: ScreenNode, direction: SwipeDirection, mode: SwipeMode): Boolean
+
+    /**
+     * Puts two fingers on either side of the focused element's centre and pinches them [direction],
+     * held or quick like [startSwipe]. Returns false if nothing was dispatched.
+     */
+    fun startPinch(root: ScreenNode, direction: PinchDirection, mode: SwipeMode): Boolean
+
+    /**
+     * Puts two fingers on either side of the focused element's centre and turns them [direction]
+     * around it, held or quick like [startSwipe]. Returns false if nothing was dispatched.
+     */
+    fun startRotate(root: ScreenNode, direction: RotateDirection, mode: SwipeMode): Boolean
+
+    /**
+     * Puts a finger down on the centre of the focused element under [root] and keeps it there
+     * until [endGesture]: a quick press is a tap, a long one a long press. Returns false if
+     * nothing was dispatched (no focused element, element off screen, a gesture still held).
+     */
+    fun startTap(root: ScreenNode): Boolean
+
+    /** Ends the held gesture: the fingers stop and lift. */
+    fun endGesture()
+
+    /** True while a gesture is being dispatched, or one is queued to run once it finishes. */
+    fun isGestureActive(): Boolean
+
+    /**
+     * Puts focus back now if a finished gesture left that waiting, so a key that moves focus
+     * starts from the right element.
+     */
+    fun settleGesture()
 }
 
 /** Facts about the hardware keyboard. */
@@ -79,7 +120,7 @@ interface KeyInjector {
     fun sendKeyEvent(keyCode: Int): Boolean
 }
 
-/** Runs the Touch Lock long-press task after the system's long-press timeout. */
+/** Runs a long-press task (Touch Lock, Switch gesture mode) after the system's long-press timeout. */
 interface LongPressTimer {
     fun schedule(task: Runnable)
     fun cancel(task: Runnable)
@@ -94,6 +135,11 @@ interface HintOverlay {
 interface InputModeBanner {
     fun show()
     fun hide()
+}
+
+/** Settings a key press can change. Writes them to storage; they come back through [KeySettings]. */
+interface SettingsWriter {
+    fun setSwipeMode(mode: SwipeMode)
 }
 
 interface StatusToast {
@@ -126,6 +172,19 @@ interface KeySettings {
     val touchLockKeyCode: Int?
     val touchLockAppFilterMode: AppFilterMode
     val touchLockAppList: Set<String>
+    val swipeMode: SwipeMode
+    val swipeTrigger: SwipeTrigger
+    val swipeModeKeyCode: Int?
+    val swipeModifierKeyCode: Int?
+    val tapKeyCode: Int?
+    val swipeUpKeyCode: Int?
+    val swipeDownKeyCode: Int?
+    val swipeLeftKeyCode: Int?
+    val swipeRightKeyCode: Int?
+    val pinchOutKeyCode: Int?
+    val pinchInKeyCode: Int?
+    val rotateCwKeyCode: Int?
+    val rotateCcwKeyCode: Int?
     val dpadUpKeyCode: Int?
     val dpadDownKeyCode: Int?
     val dpadLeftKeyCode: Int?
@@ -150,6 +209,19 @@ class MutableKeySettings(private val capturingKey: () -> Boolean = { false }) : 
     @Volatile override var touchLockKeyCode: Int? = null
     @Volatile override var touchLockAppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED
     @Volatile override var touchLockAppList: Set<String> = emptySet()
+    @Volatile override var swipeMode = SwipeMode.HOLD
+    @Volatile override var swipeTrigger = SwipeTrigger.DEDICATED
+    @Volatile override var swipeModeKeyCode: Int? = null
+    @Volatile override var swipeModifierKeyCode: Int? = null
+    @Volatile override var tapKeyCode: Int? = null
+    @Volatile override var swipeUpKeyCode: Int? = null
+    @Volatile override var swipeDownKeyCode: Int? = null
+    @Volatile override var swipeLeftKeyCode: Int? = null
+    @Volatile override var swipeRightKeyCode: Int? = null
+    @Volatile override var pinchOutKeyCode: Int? = null
+    @Volatile override var pinchInKeyCode: Int? = null
+    @Volatile override var rotateCwKeyCode: Int? = null
+    @Volatile override var rotateCcwKeyCode: Int? = null
     @Volatile override var dpadUpKeyCode: Int? = null
     @Volatile override var dpadDownKeyCode: Int? = null
     @Volatile override var dpadLeftKeyCode: Int? = null
