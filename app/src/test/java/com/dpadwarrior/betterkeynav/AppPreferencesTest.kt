@@ -1,6 +1,8 @@
 package com.dpadwarrior.betterkeynav
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.preferencesOf
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
 import java.io.File
@@ -12,7 +14,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -76,5 +80,23 @@ class AppPreferencesTest {
         preferences.setShowGestureCue(false)
 
         assertEquals(false, preferences.showGestureCue.first())
+    }
+
+    @Test
+    fun `the removed Open quick settings binding is deleted and other settings are kept`() = runBlocking {
+        val oldKey = intPreferencesKey("open_quick_settings_key_code")
+        val otherKey = intPreferencesKey("quick_jump_key_code")
+
+        val migrated = RemoveOpenQuickSettingsBinding.migrate(preferencesOf(oldKey to 5, otherKey to 41))
+
+        assertFalse(oldKey in migrated)
+        assertEquals(41, migrated[otherKey])
+    }
+
+    @Test
+    fun `the Open quick settings migration only runs when the key is present`() = runBlocking {
+        val oldKey = intPreferencesKey("open_quick_settings_key_code")
+        assertFalse(RemoveOpenQuickSettingsBinding.shouldMigrate(preferencesOf(intPreferencesKey("other") to 1)))
+        assertTrue(RemoveOpenQuickSettingsBinding.shouldMigrate(preferencesOf(oldKey to 5)))
     }
 }

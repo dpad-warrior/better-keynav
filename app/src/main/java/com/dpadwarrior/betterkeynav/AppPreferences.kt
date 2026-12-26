@@ -1,6 +1,7 @@
 package com.dpadwarrior.betterkeynav
 
 import android.content.Context
+import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -16,7 +17,23 @@ import com.dpadwarrior.betterkeynav.accessibility.SwipeTrigger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "app_prefs")
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "app_prefs",
+    produceMigrations = { listOf(RemoveOpenQuickSettingsBinding) },
+)
+
+// Deletes the stored binding of the removed "Open quick settings" key, which would otherwise stay orphaned.
+internal object RemoveOpenQuickSettingsBinding : DataMigration<Preferences> {
+    private val OPEN_QUICK_SETTINGS_KEY_CODE = intPreferencesKey("open_quick_settings_key_code")
+
+    override suspend fun shouldMigrate(currentData: Preferences): Boolean =
+        OPEN_QUICK_SETTINGS_KEY_CODE in currentData
+
+    override suspend fun migrate(currentData: Preferences): Preferences =
+        currentData.toMutablePreferences().apply { remove(OPEN_QUICK_SETTINGS_KEY_CODE) }.toPreferences()
+
+    override suspend fun cleanUp() = Unit
+}
 
 class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
