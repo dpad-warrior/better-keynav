@@ -71,4 +71,27 @@ class GestureDpadTest {
         assertEquals(PASSED, h.press(KeyEvent.KEYCODE_A))
         assertEquals(0, h.screen.settles)
     }
+
+    @Test
+    fun `an UP whose DOWN reached the app before the gesture passes through`() {
+        assertEquals(false, h.down(KeyEvent.KEYCODE_DPAD_CENTER))
+
+        h.screen.gestureActive = true
+        assertEquals(false, h.up(KeyEvent.KEYCODE_DPAD_CENTER))
+    }
+
+    @Test
+    fun `overlapping d-pad presses during a gesture each have their UP swallowed`() {
+        h.screen.gestureActive = true
+        assertEquals(true, h.down(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals(true, h.down(KeyEvent.KEYCODE_DPAD_UP))
+
+        h.screen.gestureActive = false
+        assertEquals(true, h.up(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals(true, h.up(KeyEvent.KEYCODE_DPAD_UP))
+
+        // Both were one-shot: the next presses behave normally.
+        assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals(listOf(ScrollAction.DOWN), list.scrolls)
+    }
 }

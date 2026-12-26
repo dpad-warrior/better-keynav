@@ -66,4 +66,19 @@ class OffSwitchTest {
         h.pipeline.onAppDisabled()
         assertFalse(h.banner.shown)
     }
+
+    @Test
+    fun `turning the app off cancels the gesture, and the held key's UP is still consumed`() {
+        val h = Harness().bindEverything()
+        assertTrue(h.down(KeyEvent.KEYCODE_T))
+        assertTrue(h.screen.gestureHeld)
+
+        h.settings.appEnabled = false
+        h.pipeline.onAppDisabled()
+
+        assertEquals(1, h.screen.gestureCancels)
+        assertFalse(h.screen.gestureHeld)
+        assertTrue(h.up(KeyEvent.KEYCODE_T))
+        assertEquals(PASSED, h.press(KeyEvent.KEYCODE_T))
+    }
 }

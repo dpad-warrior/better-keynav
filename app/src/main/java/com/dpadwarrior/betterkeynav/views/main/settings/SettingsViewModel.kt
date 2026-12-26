@@ -49,6 +49,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         state.copy(touchLockKeyCode = touchLockKeyCode)
     }.combine(prefs.swipeMode) { state, swipeMode ->
         state.copy(swipeMode = swipeMode)
+    }.combine(prefs.showGestureCue) { state, showGestureCue ->
+        state.copy(showGestureCue = showGestureCue)
     }.combine(prefs.swipeTrigger) { state, swipeTrigger ->
         state.copy(swipeTrigger = swipeTrigger)
     }.combine(prefs.swipeModeKeyCode) { state, swipeModeKey ->
@@ -123,6 +125,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             is SettingsAction.SetDpadMode -> launch { prefs.setDpadModeEnabled(action.enabled) }
             is SettingsAction.SetHintStyle -> setQuickJumpHintStyle(action.style)
             is SettingsAction.SetSwipeMode -> launch { prefs.setSwipeMode(action.mode) }
+            is SettingsAction.SetShowGestureCue -> launch { prefs.setShowGestureCue(action.show) }
             is SettingsAction.SetSwipeTrigger -> launch { prefs.setSwipeTrigger(action.trigger) }
             is SettingsAction.SetKey -> launch { bindKey(action.target, action.keyCode) }
             is SettingsAction.SetAppFilterMode -> launch {

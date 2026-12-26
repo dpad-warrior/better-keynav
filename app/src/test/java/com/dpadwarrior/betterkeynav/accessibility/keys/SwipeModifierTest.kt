@@ -105,9 +105,11 @@ class SwipeModifierTest {
         assertFalse(h.screen.gestureHeld)
         assertEquals(emptyList<Injected>(), h.shizuku.injected)
 
-        // Released, the same key remaps as usual and isn't left swallowed.
+        // Once the swipe is done, the same key remaps as usual and isn't left swallowed.
+        h.screen.finishGesture()
         assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_J))
         assertEquals(1, h.screen.swipes.size)
+        assertEquals(listOf(KeyEvent.KEYCODE_DPAD_LEFT), h.shizuku.keys)
     }
 
     @Test

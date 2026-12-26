@@ -25,6 +25,7 @@ enum class FocusStop {
     SWIPE_TRIGGER,
     SWIPE_MODE,
     SWIPE_MODE_KEY,
+    SHOW_GESTURE_CUE,
     SWIPE_MODIFIER,
     TAP,
     SWIPE_UP,

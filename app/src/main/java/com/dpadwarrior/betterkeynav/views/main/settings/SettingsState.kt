@@ -22,6 +22,7 @@ data class SettingsState(
     val touchLockAppFilterMode: AppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED,
     val touchLockAppList: Set<String> = emptySet(),
     val swipeMode: SwipeMode = SwipeMode.HOLD,
+    val showGestureCue: Boolean = true,
     val swipeTrigger: SwipeTrigger = SwipeTrigger.DEDICATED,
     val swipeModeKey: Int? = null,
     val swipeModifierKey: Int? = null,

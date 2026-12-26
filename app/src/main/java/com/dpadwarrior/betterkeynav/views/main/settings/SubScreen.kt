@@ -38,6 +38,7 @@ fun SubScreen(
     state: SettingsState,
     stops: FocusStops,
     firstFocus: FocusStop,
+    fallbackFocus: FocusStop = firstFocus,
     onAction: (SettingsAction) -> Unit,
     onBack: () -> Unit,
     content: @Composable ColumnScope.(onEdit: (KeyBindingTarget) -> Unit) -> Unit
@@ -47,7 +48,8 @@ fun SubScreen(
     LaunchedEffect(Unit) {
         // Wait a frame so the rows are attached before focus is requested.
         withFrameNanos {}
-        stops.request(firstFocus)
+        // The first row can be missing by now (a D-pad row when Shizuku went away).
+        if (!stops.request(firstFocus)) stops.request(fallbackFocus)
     }
 
     BackHandler(onBack = onBack)

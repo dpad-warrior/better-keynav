@@ -18,6 +18,7 @@ sealed class SettingsAction {
     data class SetDpadMode(val enabled: Boolean) : SettingsAction()
     data class SetHintStyle(val style: QuickJumpHintStyle) : SettingsAction()
     data class SetSwipeMode(val mode: SwipeMode) : SettingsAction()
+    data class SetShowGestureCue(val show: Boolean) : SettingsAction()
     data class SetSwipeTrigger(val trigger: SwipeTrigger) : SettingsAction()
 
     /** Binds [keyCode] to [target], or unbinds it when null. */

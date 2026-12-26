@@ -98,6 +98,17 @@ private fun SectionScope.modeRows(
             dimmed = dimmed
         )
     }
+    row {
+        SettingRow(
+            stop = FocusStop.SHOW_GESTURE_CUE,
+            stops = stops,
+            title = "Show touch dots",
+            description = "Shows where simulated fingers touch",
+            checked = state.showGestureCue,
+            onClick = { onAction(SettingsAction.SetShowGestureCue(!state.showGestureCue)) },
+            dimmed = dimmed
+        )
+    }
 }
 
 /**

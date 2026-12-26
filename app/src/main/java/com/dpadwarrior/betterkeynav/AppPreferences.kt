@@ -24,6 +24,7 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     private val APP_ENABLED = booleanPreferencesKey("app_enabled")
     private val FOCUS_HIGHLIGHT_ENABLED = booleanPreferencesKey("focus_highlight_enabled")
+    private val SHOW_GESTURE_CUE = booleanPreferencesKey("show_gesture_cue")
     private val FOCUS_HIGHLIGHT_APP_FILTER_MODE = stringPreferencesKey("focus_highlight_app_filter_mode")
     private val FOCUS_HIGHLIGHT_APP_LIST = stringSetPreferencesKey("focus_highlight_app_list")
     private val DPAD_MODE_ENABLED = booleanPreferencesKey("dpad_mode_enabled")
@@ -115,6 +116,9 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
             prefs[SWIPE_MODE]?.let { stored -> SwipeMode.entries.firstOrNull { it.name == stored } }
                 ?: SwipeMode.HOLD
         }
+
+    val showGestureCue: Flow<Boolean> =
+        dataStore.data.map { prefs -> prefs[SHOW_GESTURE_CUE] ?: true }
 
     val swipeTrigger: Flow<SwipeTrigger> =
         dataStore.data.map { prefs ->
@@ -236,6 +240,10 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setSwipeMode(mode: SwipeMode) {
         dataStore.edit { prefs -> prefs[SWIPE_MODE] = mode.name }
+    }
+
+    suspend fun setShowGestureCue(show: Boolean) {
+        dataStore.edit { prefs -> prefs[SHOW_GESTURE_CUE] = show }
     }
 
     suspend fun setSwipeTrigger(trigger: SwipeTrigger) {

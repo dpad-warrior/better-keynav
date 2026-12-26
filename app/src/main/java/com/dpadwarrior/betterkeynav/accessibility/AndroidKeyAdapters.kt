@@ -70,7 +70,10 @@ class AccessibilityScreenNode(val node: AccessibilityNodeInfo) : ScreenNode {
     override fun toString() = node.toString()
 }
 
-class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
+class ServiceKeyScreen(
+    private val service: AccessibilityService,
+    private val showGestureCue: () -> Boolean = { true }
+) : KeyScreen {
 
     private val appConfigs = AppConfigLoader.configs
 
@@ -135,7 +138,7 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
 
     override fun performGlobalAction(action: Int) = service.performGlobalAction(action)
 
-    private val gestures by lazy { GestureDispatcher(service) }
+    private val gestures by lazy { GestureDispatcher(service, showGestureCue) }
     private val handler = Handler(Looper.getMainLooper())
 
     // Where focus goes back once a gesture ends (see FocusRestore): the focused element's
@@ -149,8 +152,8 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
     private val restoreFocus = Runnable { restoreFocusAfterGesture() }
 
     // A press that came while the previous gesture was still finishing; it starts once that one
-    // is done.
-    private class QueuedGesture(val label: String, val begin: (GestureBounds) -> Boolean) {
+    // is done. [windowId] is the window it was pressed in: it's dropped if another is active by then.
+    private class QueuedGesture(val label: String, val windowId: Int, val begin: (GestureBounds) -> Boolean) {
         // Its key came up before it started.
         var released = false
     }
@@ -173,10 +176,16 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
         if (waiting != null) waiting.released = true else gestures.release()
     }
 
+    override fun cancelGestures() {
+        queued = null
+        gestures.release()
+    }
+
     private fun start(root: ScreenNode, label: String, begin: (GestureBounds) -> Boolean): Boolean {
-        if (gestures.isBusy) return queue(QueuedGesture(label, begin))
+        val gesture = QueuedGesture(label, windowIdOf(root), begin)
+        if (gestures.isBusy) return queue(gesture)
         restoreFocusIfPending()
-        return beginGesture(root, QueuedGesture(label, begin))
+        return beginGesture(root, gesture)
     }
 
     /** Runs [next] once the gesture that's finishing is done. Dropped while a gesture is held. */
@@ -215,7 +224,9 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
         val focused = root.findInputFocus()
         val reported = focused?.boundsInScreen()?.toGestureBounds()
         // A restore in another window (the user has since opened something) says nothing here.
-        val sameWindow = focused == null || (focused as AccessibilityScreenNode).node.windowId == gestureWindowId
+        val rootWindowId = windowIdOf(root)
+        val sameWindow = rootWindowId == gestureWindowId &&
+            (focused == null || (focused as AccessibilityScreenNode).node.windowId == gestureWindowId)
         val bounds = FocusRestore.gestureTarget(reported, lastRestored.takeIf { sameWindow })
         if (bounds == null) {
             if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "$label: no focused element")
@@ -226,10 +237,9 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
             Log.d("BetterKeyNav", "$label: target is the restored element, app reported $reported")
         }
         noteRestorePoint(bounds)
-        if (focused != null) {
-            if (bounds == reported) gestureWindowId = (focused as AccessibilityScreenNode).node.windowId
-            focused.recycle()
-        }
+        // The window the gesture targets, where focus goes back afterwards.
+        gestureWindowId = rootWindowId
+        focused?.recycle()
         return bounds
     }
 
@@ -249,6 +259,10 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
         queued = null
         restoreFocusAfterGesture()
         val root = activeRoot() ?: return
+        if (windowIdOf(root) != next.windowId) {
+            if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "${next.label}: window changed, queued gesture dropped")
+            return
+        }
         if (beginGesture(root, next) && next.released) gestures.release()
     }
 
@@ -277,6 +291,8 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
         lastRestored = target.boundsInScreen().toGestureBounds()
         target.recycle()
     }
+
+    private fun windowIdOf(root: ScreenNode) = (root as AccessibilityScreenNode).node.windowId
 
     private fun HintBounds.toGestureBounds() = GestureBounds(left, top, right, bottom)
 

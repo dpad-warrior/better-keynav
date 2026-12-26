@@ -201,6 +201,15 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
         return true
     }
 
+    /** How many times the app being turned off cancelled the gestures. */
+    var gestureCancels = 0
+
+    override fun cancelGestures() {
+        gestureCancels++
+        gestureHeld = false
+        gestureActive = false
+    }
+
     override fun endGesture() {
         gestureHeld = false
         gestureEnds++

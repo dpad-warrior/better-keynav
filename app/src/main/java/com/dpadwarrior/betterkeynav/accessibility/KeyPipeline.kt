@@ -88,11 +88,17 @@ class KeyPipeline(
     // (see above): withheld DOWN, timer on DOWN, short press replayed on UP.
     private var swipeModePendingDown: KeyInput? = null
     private var swipeModeLongPressFired = false
+    // Set when the long-press timer found Quick Jump open: the key's DOWN was withheld, so its UP
+    // is consumed too, with no mode change and no replay.
+    private var swipeModeUpToSwallow = false
     private val swipeModeLongPressRunnable = Runnable {
         swipeModePendingDown = null
         // Quick Jump opened while the key was down (e.g. it's also the click modifier, held
-        // first): leave the mode alone and let the rest of the press go through normally.
-        if (quickJumpTargets != null) return@Runnable
+        // first): leave the mode alone.
+        if (quickJumpTargets != null) {
+            swipeModeUpToSwallow = true
+            return@Runnable
+        }
         swipeModeLongPressFired = true
         val mode = settings.swipeMode.other
         settingsWriter.setSwipeMode(mode)
@@ -154,10 +160,12 @@ class KeyPipeline(
     // a press. Main thread only.
     private var scrollKeyUpToSwallow: Int? = null
 
-    // Set when a d-pad key DOWN was swallowed because a touch gesture was running (see
-    // KeyScreen.isGestureActive): the matching key UP is swallowed too, even if the gesture has
-    // finished by then. Main thread only.
-    private var gestureKeyUpToSwallow: Int? = null
+    // Keys whose DOWN a gesture consumed, so the app never saw it: a d-pad key pressed while a
+    // gesture was running (see KeyScreen.isGestureActive), a gesture key whose start failed, a swipe
+    // modifier chord that started nothing. Each one's UP is swallowed too, even if the gesture has
+    // finished by then; an UP not in here belongs to a DOWN the app got and passes through.
+    // Main thread only.
+    private val gestureKeyUpsToSwallow = mutableSetOf<Int>()
 
     // Letters give up to 26 hints per page (A-Z) instead of 10 (0-9) - handy on QWERTY hardware
     // keyboards where every hint is a single direct keypress with no modifier chord needed.
@@ -207,6 +215,8 @@ class KeyPipeline(
         inputModeBanner.hide()
         cancelTouchLock()
         cancelSwipeModePress()
+        // The held key's UP is still consumed (heldGestureKey stays): the app never got its DOWN.
+        screen.cancelGestures()
     }
 
     /** Hint keys must not outlive the screen: the next thing typed may be a lockscreen password. */
@@ -240,6 +250,7 @@ class KeyPipeline(
         inputModeBanner.hide()
         longPressTimer.cancel(touchLockLongPressRunnable)
         longPressTimer.cancel(swipeModeLongPressRunnable)
+        screen.cancelGestures()
         touchBlocker.hideShield()
         statusToast.hide()
     }
@@ -403,8 +414,9 @@ class KeyPipeline(
             }
             KeyEvent.ACTION_UP -> {
                 longPressTimer.cancel(swipeModeLongPressRunnable)
-                if (swipeModeLongPressFired) {
+                if (swipeModeLongPressFired || swipeModeUpToSwallow) {
                     swipeModeLongPressFired = false
+                    swipeModeUpToSwallow = false
                     return true
                 }
                 val down = swipeModePendingDown ?: return false
@@ -420,6 +432,7 @@ class KeyPipeline(
         longPressTimer.cancel(swipeModeLongPressRunnable)
         swipeModePendingDown = null
         swipeModeLongPressFired = false
+        swipeModeUpToSwallow = false
     }
 
     /**
@@ -518,7 +531,7 @@ class KeyPipeline(
     private fun handleKeyEvent(event: KeyInput): Boolean {
         // The key holding a gesture belongs to it until released (endHeldGesture, in onKeyEvent):
         // repeats must neither reach the app nor be recorded by the D-pad gate below, whose
-        // gestureKeyUpToSwallow would then eat the key's next UP.
+        // gestureKeyUpsToSwallow would then eat the key's next UP.
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == heldGestureKey) return true
 
         // A System UI text field wins over an open Quick Jump. Checked first, so that none of the
@@ -569,8 +582,7 @@ class KeyPipeline(
                 return true
             }
 
-            if (event.action == KeyEvent.ACTION_UP && event.keyCode == gestureKeyUpToSwallow) {
-                gestureKeyUpToSwallow = null
+            if (event.action == KeyEvent.ACTION_UP && gestureKeyUpsToSwallow.remove(event.keyCode)) {
                 rootNode.recycle()
                 return true
             }
@@ -667,9 +679,11 @@ class KeyPipeline(
                 event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
                 (settings.dpadModeEnabled && dpadKeyEventFor(event.keyCode) != null)
             if (isDpadKey) {
-                if (screen.isGestureActive()) {
-                    if (event.action == KeyEvent.ACTION_DOWN) {
-                        gestureKeyUpToSwallow = event.keyCode
+                // Only DOWNs: an UP whose DOWN reached the app (before the gesture started) must
+                // reach it too, and one whose DOWN was consumed here was swallowed above.
+                if (screen.isGestureActive() && event.action == KeyEvent.ACTION_DOWN) {
+                    if (event.repeatCount == 0) {
+                        gestureKeyUpsToSwallow += event.keyCode
                         if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "D-pad key ${event.keyCode} ignored: gesture in progress")
                     }
                     rootNode.recycle()
@@ -831,12 +845,14 @@ class KeyPipeline(
      * tap key presses and holds a finger, a swipe, pinch or rotate key moves them, and in
      * [SwipeMode.HOLD] keeps moving while the key is held (the swipe mode key is a long press, see
      * [handleSwipeModeKey]). The UP (see [onKeyEvent]) ends it. The DOWN, its repeats and the UP
-     * are all consumed. Returns true if [event] was a gesture key.
+     * are all consumed, but only when the DOWN was: a key pressed while this didn't apply (touch
+     * lock, the keyboard) passes its UP and repeats to the app. Returns true if [event] was consumed.
      */
     private fun handleGestureKey(event: KeyInput, rootNode: ScreenNode): Boolean {
         val start = gestureStarterFor(event.keyCode) ?: return false
-        val firstDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
-        if (firstDown && start(rootNode)) heldGestureKey = event.keyCode
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        if (event.repeatCount > 0) return event.keyCode in gestureKeyUpsToSwallow
+        if (start(rootNode)) heldGestureKey = event.keyCode else gestureKeyUpsToSwallow += event.keyCode
         return true
     }
 
@@ -845,7 +861,7 @@ class KeyPipeline(
      * key remapped to one - starts a swipe that way, like a swipe key, and the DOWN is consumed
      * even when no swipe starts
      * (the user is asking for a swipe, not a focus move). D-pad Select isn't a direction. An UP
-     * is left to [endHeldGesture], or, when no swipe started, to [gestureKeyUpToSwallow]. Returns
+     * is left to [endHeldGesture], or, when no swipe started, to [gestureKeyUpsToSwallow]. Returns
      * true if [event] was consumed.
      */
     private fun handleSwipeModifierKey(event: KeyInput, rootNode: ScreenNode): Boolean {
@@ -863,7 +879,7 @@ class KeyPipeline(
             if (screen.startSwipe(rootNode, direction, settings.swipeMode)) {
                 heldGestureKey = event.keyCode
             } else {
-                gestureKeyUpToSwallow = event.keyCode
+                gestureKeyUpsToSwallow += event.keyCode
             }
         }
         return true

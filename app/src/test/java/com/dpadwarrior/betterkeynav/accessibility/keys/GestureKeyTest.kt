@@ -170,4 +170,45 @@ class GestureKeyTest {
         assertEquals(SwipeMode.HOLD, h.settings.swipeMode)
         assertEquals(emptyList<String>(), h.toast.messages)
     }
+
+    @Test
+    fun `a gesture key pressed while the keyboard is up has its UP and repeats passed to the app`() {
+        h.screen.imeVisible = true
+        assertFalse(h.down(tap))
+
+        h.screen.imeVisible = false
+        assertFalse(h.repeat(tap, 1))
+        assertFalse(h.up(tap))
+
+        assertEquals(0, h.screen.taps)
+    }
+
+    @Test
+    fun `a gesture key that can't start still has its DOWN, repeats and UP consumed`() {
+        h.screen.canSwipe = false
+
+        assertTrue(h.down(up))
+        assertTrue(h.repeat(up, 1))
+        assertTrue(h.up(up))
+
+        // One-shot: the next press isn't swallowed.
+        h.screen.canSwipe = true
+        assertEquals(CONSUMED, h.press(up))
+        assertEquals(listOf(SwipeDirection.UP), h.screen.swipes)
+    }
+
+    @Test
+    fun `the UP of a swipe mode key held while Quick Jump opened is consumed, with no mode change`() {
+        h.settings.quickJumpKeyCode = KeyEvent.KEYCODE_Z
+        assertTrue(h.down(mode))
+        h.press(KeyEvent.KEYCODE_Z)
+        assertTrue(h.overlay.shown)
+        h.timer.elapse()
+
+        assertTrue(h.up(mode))
+
+        assertEquals(SwipeMode.HOLD, h.settings.swipeMode)
+        assertEquals(emptyList<String>(), h.toast.messages)
+        assertEquals(emptyList<Int>(), h.shizuku.keys)
+    }
 }

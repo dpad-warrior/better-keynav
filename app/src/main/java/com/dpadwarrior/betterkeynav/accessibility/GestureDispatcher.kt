@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
+import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import com.dpadwarrior.betterkeynav.BuildConfig
@@ -15,9 +16,14 @@ import kotlin.math.abs
  * and per-app configs can both call it with a node or its screen bounds. One gesture at a time;
  * main thread only.
  *
+ * The dots show when [showCue] says so at a gesture's start; off, the overlay is never created.
+ *
  * [onDone] runs once when a gesture ends: completed, cancelled, or failed to dispatch.
  */
-class GestureDispatcher(private val service: AccessibilityService) {
+class GestureDispatcher(
+    private val service: AccessibilityService,
+    private val showCue: () -> Boolean = { true }
+) {
 
     private val cue by lazy { GestureCueOverlay(service) }
 
@@ -31,6 +37,8 @@ class GestureDispatcher(private val service: AccessibilityService) {
     private var liftMs = LIFT_HOLD_MS
     private var lastStrokes: List<GestureDescription.StrokeDescription> = emptyList()
     private var onDone: () -> Unit = {}
+    private var startedMs = 0L
+    private var cueOn = true
 
     /** Whether a gesture is in progress. */
     val isBusy: Boolean get() = steps != null
@@ -164,13 +172,20 @@ class GestureDispatcher(private val service: AccessibilityService) {
         this.firstMoveMs = firstMoveMs
         this.liftMs = liftMs
         steps = gesture
+        startedMs = SystemClock.uptimeMillis()
+        cueOn = showCue()
         lastStrokes = emptyList()
         return dispatchNextSegment()
     }
 
     /** Dispatches the gesture's next segment; the one after goes out when this one completes. */
     private fun dispatchNextSegment(): Boolean {
-        val step = steps?.next()
+        val held = steps
+        if (held != null && !held.isReleased && HoldLimit.expired(startedMs, SystemClock.uptimeMillis())) {
+            if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "$label held too long, releasing")
+            held.release()
+        }
+        val step = held?.next()
         if (step == null) {
             finish()
             return false
@@ -179,8 +194,10 @@ class GestureDispatcher(private val service: AccessibilityService) {
         val moveDuration = if (first) firstMoveMs else moveMs
         val strokes = when (step) {
             is GestureStep.Move -> {
-                if (first) cue.down(step.from)
-                cue.moveTo(step.to, moveDuration)
+                if (cueOn) {
+                    if (first) cue.down(step.from)
+                    cue.moveTo(step.to, moveDuration)
+                }
                 // A quick gesture lifts at speed at the end, so the content flings.
                 step.paths.mapIndexed { i, points ->
                     stroke(i, Path().apply {
@@ -224,7 +241,7 @@ class GestureDispatcher(private val service: AccessibilityService) {
 
     private fun finish() {
         steps = null
-        cue.lift()
+        if (cueOn) cue.lift()
         val done = onDone
         onDone = {}
         done()

@@ -93,6 +93,9 @@ interface KeyScreen {
     /** Ends the held gesture: the fingers stop and lift. */
     fun endGesture()
 
+    /** Releases the active gesture and drops a queued one, as when the app is turned off. */
+    fun cancelGestures()
+
     /** True while a gesture is being dispatched, or one is queued to run once it finishes. */
     fun isGestureActive(): Boolean
 

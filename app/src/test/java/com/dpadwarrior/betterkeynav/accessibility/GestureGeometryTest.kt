@@ -270,3 +270,12 @@ class HeldGestureTest {
         assertNull(press.next())
     }
 }
+
+class HoldLimitTest {
+
+    @Test
+    fun `a gesture is let go once it has been held for the maximum`() {
+        assertFalse(HoldLimit.expired(startedMs = 1_000, nowMs = 1_000 + HoldLimit.MAX_HOLD_MS - 1))
+        assertTrue(HoldLimit.expired(startedMs = 1_000, nowMs = 1_000 + HoldLimit.MAX_HOLD_MS))
+    }
+}

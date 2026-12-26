@@ -37,13 +37,14 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val settings = MutableKeySettings(capturingKey = { isCapturingKey })
     private val focusHighlightEnabled = AtomicBoolean(false)
+    private val showGestureCue = AtomicBoolean(true)
     private val focusHighlightAppFilterMode = AtomicReference(AppFilterMode.ALL_EXCEPT_SELECTED)
     private val focusHighlightAppList = AtomicReference<Set<String>>(emptySet())
     private val focusHighlightOverlay by lazy { FocusHighlightOverlay(this) }
 
     private val pipeline by lazy {
         KeyPipeline(
-            screen = ServiceKeyScreen(this),
+            screen = ServiceKeyScreen(this, showGestureCue::get),
             settings = settings,
             keyboard = AndroidKeyboard,
             injector = (application as BetterKeyNav).shizukuKeyInjector,
@@ -207,6 +208,7 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
             if (changed) pipeline.onTouchLockKeyRebound()
         } }
         serviceScope.launch { prefs.swipeMode.collect { settings.swipeMode = it } }
+        serviceScope.launch { prefs.showGestureCue.collect { showGestureCue.set(it) } }
         serviceScope.launch { prefs.swipeTrigger.collect { settings.swipeTrigger = it } }
         serviceScope.launch { prefs.swipeModeKeyCode.collect { keyCode ->
             val changed = keyCode != settings.swipeModeKeyCode

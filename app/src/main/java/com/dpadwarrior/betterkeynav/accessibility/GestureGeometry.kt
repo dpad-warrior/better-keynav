@@ -228,6 +228,18 @@ sealed interface GestureStep {
     data class Lift(val at: List<GesturePoint>) : GestureStep
 }
 
+/** How long a held gesture may stay down. */
+object HoldLimit {
+    /**
+     * A held gesture is let go after this long, counted from its start. Its key's release ends it,
+     * but if that release were ever lost the fingers would stay down and the D-pad stay blocked
+     * (see KeyScreen.isGestureActive). No real press is this long.
+     */
+    const val MAX_HOLD_MS = 30_000L
+
+    fun expired(startedMs: Long, nowMs: Long) = nowMs - startedMs >= MAX_HOLD_MS
+}
+
 /** Something that steps fingers along while its key is held, until [release] or its end. */
 interface HeldSteps {
     val isReleased: Boolean

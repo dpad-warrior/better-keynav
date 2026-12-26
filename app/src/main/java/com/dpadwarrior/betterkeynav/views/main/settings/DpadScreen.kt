@@ -18,6 +18,7 @@ fun DpadScreen(
         state = state,
         stops = stops,
         firstFocus = firstFocus,
+        fallbackFocus = FocusStop.DPAD_MODE,
         onAction = onAction,
         onBack = onBack
     ) { onEdit ->
