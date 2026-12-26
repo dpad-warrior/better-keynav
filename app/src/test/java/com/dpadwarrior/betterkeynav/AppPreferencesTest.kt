@@ -52,4 +52,13 @@ class AppPreferencesTest {
         preferences.setQuickJumpKeyCode(null)
         assertNull(preferences.quickJumpKeyCode.first())
     }
+
+    @Test
+    fun `the touch dots show until switched off`() = runBlocking {
+        assertEquals(true, preferences.showGestureCue.first())
+
+        preferences.setShowGestureCue(false)
+
+        assertEquals(false, preferences.showGestureCue.first())
+    }
 }

@@ -130,8 +130,16 @@ fun KeyBindingDialog(
     )
 }
 
-/** The warning [KeyBindingDialog] shows for [keyCode] when binding it to [target]. */
+/**
+ * The warning [KeyBindingDialog] shows for [keyCode] when binding it to [target]: every action
+ * Set will unbind, hidden ones marked as such.
+ */
 fun SettingsState.keyWarning(target: KeyBindingTarget, keyCode: Int): String? {
-    val owner = KeyConflicts.ownersOf(keyCode, keyBindings, except = target).firstOrNull()
-    return owner?.let { "Already used by ${it.label}. Set will remove it there." }
+    val owners = keyOwners(target, keyCode)
+    if (owners.isEmpty()) return null
+    val hidden = KeyConflicts.inactiveTargets(swipeTrigger)
+    val names = owners.joinToString(", ") {
+        if (it in hidden) "${it.label} (hidden while swiping with ${swipeTrigger.label})" else it.label
+    }
+    return "Already used by $names. Set will remove it there."
 }
