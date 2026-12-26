@@ -9,10 +9,15 @@ import com.dpadwarrior.betterkeynav.accessibility.KeyScreen
 import com.dpadwarrior.betterkeynav.accessibility.Keyboard
 import com.dpadwarrior.betterkeynav.accessibility.LongPressTimer
 import com.dpadwarrior.betterkeynav.accessibility.MutableKeySettings
+import com.dpadwarrior.betterkeynav.accessibility.PinchDirection
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpOverlay
+import com.dpadwarrior.betterkeynav.accessibility.RotateDirection
 import com.dpadwarrior.betterkeynav.accessibility.ScreenNode
+import com.dpadwarrior.betterkeynav.accessibility.SettingsWriter
 import com.dpadwarrior.betterkeynav.accessibility.StatusToast
 import com.dpadwarrior.betterkeynav.accessibility.SwipeDirection
+import com.dpadwarrior.betterkeynav.accessibility.SwipeMode
+import com.dpadwarrior.betterkeynav.accessibility.SwipeTrigger
 import com.dpadwarrior.betterkeynav.accessibility.TouchBlocker
 import com.dpadwarrior.betterkeynav.accessibility.appconfigs.AppAccessibilityConfig.ElementType
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintBounds
@@ -126,7 +131,6 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
     var imeVisible = false
     val overrides = mutableMapOf<ElementType, FakeNode>()
     val globalActions = mutableListOf<Int>()
-    val swipes = mutableListOf<SwipeDirection>()
 
     override fun activeRoot() = root
     override fun isImeVisible() = imeVisible
@@ -136,9 +140,70 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
 
     override fun elementOverride(elementType: ElementType, root: ScreenNode) = overrides[elementType]
 
-    override fun performSwipe(root: ScreenNode, direction: SwipeDirection): Boolean {
+    /** Swipes started, in order; [gestureHeld] is true from any gesture's start until its end. */
+    val swipes = mutableListOf<SwipeDirection>()
+    var gestureHeld = false
+    var gestureEnds = 0
+
+    val swipeModes = mutableListOf<SwipeMode>()
+
+    /** False when there's no room to swipe. */
+    var canSwipe = true
+
+    override fun startSwipe(root: ScreenNode, direction: SwipeDirection, mode: SwipeMode): Boolean {
+        if (!canSwipe) return false
         swipes += direction
+        swipeModes += mode
+        gestureHeld = true
+        gestureActive = true
         return true
+    }
+
+    /** Pinches and rotations started, with the mode each got. */
+    val pinches = mutableListOf<Pair<PinchDirection, SwipeMode>>()
+    val rotates = mutableListOf<Pair<RotateDirection, SwipeMode>>()
+
+    /** Taps (presses) started. */
+    var taps = 0
+
+    override fun startPinch(root: ScreenNode, direction: PinchDirection, mode: SwipeMode): Boolean {
+        pinches += direction to mode
+        gestureHeld = true
+        gestureActive = true
+        return true
+    }
+
+    override fun startRotate(root: ScreenNode, direction: RotateDirection, mode: SwipeMode): Boolean {
+        rotates += direction to mode
+        gestureHeld = true
+        gestureActive = true
+        return true
+    }
+
+    var gestureActive = false
+    var settles = 0
+
+    override fun isGestureActive() = gestureActive
+
+    /** The gesture's last stroke is done. */
+    fun finishGesture() {
+        gestureActive = false
+    }
+
+    override fun settleGesture() {
+        settles++
+    }
+
+    override fun startTap(root: ScreenNode): Boolean {
+        taps++
+        gestureHeld = true
+        gestureActive = true
+        return true
+    }
+
+    override fun endGesture() {
+        gestureHeld = false
+        gestureEnds++
     }
 
     override fun performGlobalAction(action: Int): Boolean {
@@ -282,21 +347,21 @@ class FakeTouchBlocker : TouchBlocker {
 }
 
 class FakeTimer : LongPressTimer {
-    private var pending: Runnable? = null
+    private val pending = mutableListOf<Runnable>()
 
     override fun schedule(task: Runnable) {
-        pending = task
+        pending += task
     }
 
     override fun cancel(task: Runnable) {
-        if (pending === task) pending = null
+        pending.remove(task)
     }
 
     /** The long-press timeout passes. */
     fun elapse() {
-        val task = pending
-        pending = null
-        task?.run()
+        val due = pending.toList()
+        pending.clear()
+        due.forEach { it.run() }
     }
 }
 
@@ -311,13 +376,19 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
     val blocker = FakeTouchBlocker()
     val timer = FakeTimer()
 
+    private val settingsWriter = object : SettingsWriter {
+        override fun setSwipeMode(mode: SwipeMode) {
+            settings.swipeMode = mode
+        }
+    }
+
     private val injector by lazy {
         ShizukuKeyInjector(shizuku, onMain = { it() }, injectionExecutor = { it.run() })
     }
 
     // Lazy so a test can break Shizuku before the injector first looks at it.
     val pipeline by lazy {
-        KeyPipeline(screen, settings, FakeKeyboard, injector, overlay, banner, toast, blocker, timer)
+        KeyPipeline(screen, settings, FakeKeyboard, injector, overlay, banner, toast, blocker, timer, settingsWriter)
     }
 
     // Like a real keyboard, every event carries the state of a held Alt key.
@@ -364,13 +435,30 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
         settings.jumpToLastKeyCode = KeyEvent.KEYCODE_P
         settings.openNotificationsKeyCode = KeyEvent.KEYCODE_N
         settings.openQuickSettingsKeyCode = KeyEvent.KEYCODE_S
+        settings.swipeTrigger = SwipeTrigger.DEDICATED
+        settings.tapKeyCode = KeyEvent.KEYCODE_T
+        settings.swipeUpKeyCode = KeyEvent.KEYCODE_W
+        settings.swipeDownKeyCode = KeyEvent.KEYCODE_E
+        settings.swipeLeftKeyCode = KeyEvent.KEYCODE_R
+        settings.swipeRightKeyCode = KeyEvent.KEYCODE_Y
+        settings.pinchOutKeyCode = KeyEvent.KEYCODE_F
+        settings.pinchInKeyCode = KeyEvent.KEYCODE_G
+        settings.rotateCwKeyCode = KeyEvent.KEYCODE_H
+        settings.rotateCcwKeyCode = KeyEvent.KEYCODE_B
+        settings.swipeModeKeyCode = KeyEvent.KEYCODE_V
+        swipeModeAtBind = settings.swipeMode
     }
+
+    private var swipeModeAtBind = settings.swipeMode
 
     /** Every key [bindEverything] gives a job, plus the ones with a built-in one. */
     val boundKeys = listOf(
         KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_L,
         KeyEvent.KEYCODE_U, KeyEvent.KEYCODE_M, KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_SPACE,
         KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_N, KeyEvent.KEYCODE_S,
+        KeyEvent.KEYCODE_T, KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_E, KeyEvent.KEYCODE_R,
+        KeyEvent.KEYCODE_Y, KeyEvent.KEYCODE_F, KeyEvent.KEYCODE_G, KeyEvent.KEYCODE_H,
+        KeyEvent.KEYCODE_B, KeyEvent.KEYCODE_V,
         KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_DOWN,
     )
 
@@ -382,5 +470,11 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
         assertEquals(false, overlay.shown)
         assertEquals(false, banner.shown)
         assertEquals(false, blocker.blocking)
+        assertEquals(emptyList<SwipeDirection>(), screen.swipes)
+        assertEquals(emptyList<Pair<PinchDirection, SwipeMode>>(), screen.pinches)
+        assertEquals(emptyList<Pair<RotateDirection, SwipeMode>>(), screen.rotates)
+        assertEquals(0, screen.taps)
+        assertEquals(false, screen.gestureHeld)
+        assertEquals(swipeModeAtBind, settings.swipeMode)
     }
 }

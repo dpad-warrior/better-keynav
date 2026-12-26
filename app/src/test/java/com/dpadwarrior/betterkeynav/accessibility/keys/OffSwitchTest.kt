@@ -1,6 +1,8 @@
 package com.dpadwarrior.betterkeynav.accessibility.keys
 
 import android.view.KeyEvent
+import com.dpadwarrior.betterkeynav.accessibility.SwipeDirection
+import com.dpadwarrior.betterkeynav.accessibility.SwipeTrigger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,6 +17,25 @@ class OffSwitchTest {
         h.settings.appEnabled = false
 
         h.assertEverythingPassesThrough()
+    }
+
+    @Test
+    fun `with the app disabled, the swipe modifier with a D-pad key starts no swipe`() {
+        val h = Harness().bindEverything()
+        h.settings.swipeTrigger = SwipeTrigger.MODIFIER
+        h.settings.swipeModifierKeyCode = KeyEvent.KEYCODE_Z
+        h.settings.appEnabled = false
+
+        assertFalse(h.down(KeyEvent.KEYCODE_Z))
+        for (key in listOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT
+        )) assertEquals("key $key", PASSED, h.press(key))
+        h.up(KeyEvent.KEYCODE_Z)
+
+        assertEquals(emptyList<SwipeDirection>(), h.screen.swipes)
+        assertFalse(h.screen.gestureHeld)
+        assertEquals(emptyList<Injected>(), h.shizuku.injected)
     }
 
     @Test

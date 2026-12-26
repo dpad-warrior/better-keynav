@@ -47,6 +47,16 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         state.copy(clickModifierKeyCode = clickModifierKeyCode)
     }.combine(prefs.touchLockKeyCode) { state, touchLockKeyCode ->
         state.copy(touchLockKeyCode = touchLockKeyCode)
+    }.combine(prefs.swipeMode) { state, swipeMode ->
+        state.copy(swipeMode = swipeMode)
+    }.combine(prefs.swipeTrigger) { state, swipeTrigger ->
+        state.copy(swipeTrigger = swipeTrigger)
+    }.combine(prefs.swipeModeKeyCode) { state, swipeModeKey ->
+        state.copy(swipeModeKey = swipeModeKey)
+    }.combine(prefs.swipeModifierKeyCode) { state, swipeModifierKey ->
+        state.copy(swipeModifierKey = swipeModifierKey)
+    }.combine(prefs.tapKeyCode) { state, tap ->
+        state.copy(tap = tap)
     }.combine(prefs.swipeUpKeyCode) { state, swipeUp ->
         state.copy(swipeUp = swipeUp)
     }.combine(prefs.swipeDownKeyCode) { state, swipeDown ->
@@ -55,6 +65,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         state.copy(swipeLeft = swipeLeft)
     }.combine(prefs.swipeRightKeyCode) { state, swipeRight ->
         state.copy(swipeRight = swipeRight)
+    }.combine(prefs.pinchOutKeyCode) { state, pinchOut ->
+        state.copy(pinchOut = pinchOut)
+    }.combine(prefs.pinchInKeyCode) { state, pinchIn ->
+        state.copy(pinchIn = pinchIn)
+    }.combine(prefs.rotateCwKeyCode) { state, rotateCw ->
+        state.copy(rotateCw = rotateCw)
+    }.combine(prefs.rotateCcwKeyCode) { state, rotateCcw ->
+        state.copy(rotateCcw = rotateCcw)
     }.combine(prefs.touchLockAppFilterMode) { state, mode ->
         state.copy(touchLockAppFilterMode = mode)
     }.combine(prefs.touchLockAppList) { state, packages ->
@@ -85,7 +103,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }.combine(shizukuKeyInjector.state) { state, shizukuState ->
         state.copy(shizukuState = shizukuState)
     }.map { state ->
-        state.copy(conflicts = KeyConflicts.find(state.keyBindings))
+        state.copy(conflicts = KeyConflicts.find(state.activeKeyBindings))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsState())
 
     /**
@@ -104,6 +122,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             is SettingsAction.SetScrollTallFocus -> launch { prefs.setScrollTallFocusEnabled(action.enabled) }
             is SettingsAction.SetDpadMode -> launch { prefs.setDpadModeEnabled(action.enabled) }
             is SettingsAction.SetHintStyle -> setQuickJumpHintStyle(action.style)
+            is SettingsAction.SetSwipeMode -> launch { prefs.setSwipeMode(action.mode) }
+            is SettingsAction.SetSwipeTrigger -> launch { prefs.setSwipeTrigger(action.trigger) }
             is SettingsAction.SetKey -> launch { bindKey(action.target, action.keyCode) }
             is SettingsAction.SetAppFilterMode -> launch {
                 when (action.feature) {
@@ -120,6 +140,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             SettingsAction.RequestShizukuPermission -> shizukuKeyInjector.requestPermission()
             // Navigation - handled by the activity, never forwarded here.
             is SettingsAction.OpenAppFilter,
+            SettingsAction.OpenGestures,
+            SettingsAction.OpenDpadRemapping,
             SettingsAction.OpenAccessibilitySettings,
             SettingsAction.OpenAppInfo -> Unit
         }
@@ -131,11 +153,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     /**
      * One key, one action: binding a key that another action already uses unbinds it there
-     * (the binding dialog warns about this before the user confirms).
+     * (the binding dialog warns about this before the user confirms). Hidden bindings count too,
+     * so a clash can't reappear when the swipe trigger changes.
      */
     private suspend fun bindKey(target: KeyBindingTarget, keyCode: Int?) {
         if (keyCode != null) {
-            KeyConflicts.ownersOf(keyCode, uiState.value.keyBindings, except = target)
+            uiState.value.keyOwners(target, keyCode)
                 .forEach { setKeyCode(it, null) }
         }
         setKeyCode(target, keyCode)
@@ -148,10 +171,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             KeyBindingTarget.JUMP_TO_FIRST -> prefs.setJumpToFirstKeyCode(keyCode)
             KeyBindingTarget.JUMP_TO_LAST -> prefs.setJumpToLastKeyCode(keyCode)
             KeyBindingTarget.TOUCH_LOCK -> prefs.setTouchLockKeyCode(keyCode)
+            KeyBindingTarget.SWIPE_MODE -> prefs.setSwipeModeKeyCode(keyCode)
+            KeyBindingTarget.SWIPE_MODIFIER -> prefs.setSwipeModifierKeyCode(keyCode)
+            KeyBindingTarget.TAP -> prefs.setTapKeyCode(keyCode)
             KeyBindingTarget.SWIPE_UP -> prefs.setSwipeUpKeyCode(keyCode)
             KeyBindingTarget.SWIPE_DOWN -> prefs.setSwipeDownKeyCode(keyCode)
             KeyBindingTarget.SWIPE_LEFT -> prefs.setSwipeLeftKeyCode(keyCode)
             KeyBindingTarget.SWIPE_RIGHT -> prefs.setSwipeRightKeyCode(keyCode)
+            KeyBindingTarget.PINCH_OUT -> prefs.setPinchOutKeyCode(keyCode)
+            KeyBindingTarget.PINCH_IN -> prefs.setPinchInKeyCode(keyCode)
+            KeyBindingTarget.ROTATE_CW -> prefs.setRotateCwKeyCode(keyCode)
+            KeyBindingTarget.ROTATE_CCW -> prefs.setRotateCcwKeyCode(keyCode)
             KeyBindingTarget.DPAD_UP -> prefs.setDpadUpKeyCode(keyCode)
             KeyBindingTarget.DPAD_DOWN -> prefs.setDpadDownKeyCode(keyCode)
             KeyBindingTarget.DPAD_LEFT -> prefs.setDpadLeftKeyCode(keyCode)

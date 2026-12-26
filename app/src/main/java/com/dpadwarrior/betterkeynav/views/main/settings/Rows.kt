@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusRequester
@@ -263,6 +265,41 @@ fun LinkRow(
     }
 }
 
+/**
+ * A row that opens the sub-screen of a whole section: [description] says what the section is,
+ * [summary] shows its state at the trailing edge, and a conflict inside it is a warning under
+ * the description.
+ */
+@Composable
+fun SectionLinkRow(
+    stop: FocusStop,
+    stops: FocusStops,
+    title: String,
+    description: String,
+    summary: SectionSummary,
+    onClick: () -> Unit,
+    dimmed: Boolean = false
+) {
+    SettingRow(
+        stop = stop,
+        stops = stops,
+        title = title,
+        description = description,
+        warning = summary.conflict,
+        onClick = onClick,
+        dimmed = dimmed
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = summary.state,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 /** Collects the rows of a [SettingsSection], so each can be given its place in the group. */
 class SectionScope internal constructor() {
     internal val rows = mutableListOf<@Composable () -> Unit>()
@@ -314,10 +351,17 @@ val KeyBindingTarget.stop: FocusStop
         KeyBindingTarget.JUMP_TO_FIRST -> FocusStop.JUMP_TO_FIRST
         KeyBindingTarget.JUMP_TO_LAST -> FocusStop.JUMP_TO_LAST
         KeyBindingTarget.TOUCH_LOCK -> FocusStop.TOUCH_LOCK_KEY
+        KeyBindingTarget.SWIPE_MODE -> FocusStop.SWIPE_MODE_KEY
+        KeyBindingTarget.SWIPE_MODIFIER -> FocusStop.SWIPE_MODIFIER
+        KeyBindingTarget.TAP -> FocusStop.TAP
         KeyBindingTarget.SWIPE_UP -> FocusStop.SWIPE_UP
         KeyBindingTarget.SWIPE_DOWN -> FocusStop.SWIPE_DOWN
         KeyBindingTarget.SWIPE_LEFT -> FocusStop.SWIPE_LEFT
         KeyBindingTarget.SWIPE_RIGHT -> FocusStop.SWIPE_RIGHT
+        KeyBindingTarget.PINCH_OUT -> FocusStop.PINCH_OUT
+        KeyBindingTarget.PINCH_IN -> FocusStop.PINCH_IN
+        KeyBindingTarget.ROTATE_CW -> FocusStop.ROTATE_CW
+        KeyBindingTarget.ROTATE_CCW -> FocusStop.ROTATE_CCW
         KeyBindingTarget.DPAD_UP -> FocusStop.DPAD_UP
         KeyBindingTarget.DPAD_DOWN -> FocusStop.DPAD_DOWN
         KeyBindingTarget.DPAD_LEFT -> FocusStop.DPAD_LEFT

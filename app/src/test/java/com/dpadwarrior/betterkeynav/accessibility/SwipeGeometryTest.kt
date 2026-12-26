@@ -1,7 +1,6 @@
 package com.dpadwarrior.betterkeynav.accessibility
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,60 +11,44 @@ class SwipeGeometryTest {
     private val screenH = 2000
     private val density = 1f // edge inset = 32px
 
-    private fun swipe(bounds: SwipeBounds, direction: SwipeDirection) =
-        SwipeGeometry.computeSwipe(bounds, screenW, screenH, direction, density)
+    private fun swipe(focused: GestureBounds, direction: SwipeDirection) =
+        SwipeGeometry.computeSwipe(focused, screenW, screenH, direction, density)
 
-    private val box = SwipeBounds(100, 200, 900, 1200)
+    // A 100px-tall, 800px-wide row.
+    private val row = GestureBounds(100, 1000, 900, 1100)
 
     @Test
-    fun `swipe up moves bottom to top inside bounds on the centre line`() {
-        val p = swipe(box, SwipeDirection.UP)!!
-        assertEquals(500, p.startX)
-        assertEquals(500, p.endX)
-        assertTrue(p.startY > p.endY)
-        assertTrue(p.startY < box.bottom && p.endY > box.top)
-        // 15% of 1000 = 150
-        assertEquals(1050, p.startY)
-        assertEquals(350, p.endY)
+    fun `swipe up starts near the bottom of the row and runs to the top of the screen`() {
+        // 15% of the row's 100 = 15; the safe top is 32
+        assertEquals(SwipePath(500, 1085, 500, 32), swipe(row, SwipeDirection.UP))
     }
 
     @Test
-    fun `swipe down moves top to bottom`() {
-        val p = swipe(box, SwipeDirection.DOWN)!!
-        assertEquals(350, p.startY)
-        assertEquals(1050, p.endY)
-        assertEquals(p.startX, p.endX)
+    fun `swipe down starts near the top of the row and runs to the bottom of the screen`() {
+        assertEquals(SwipePath(500, 1015, 500, 1968), swipe(row, SwipeDirection.DOWN))
     }
 
     @Test
-    fun `swipe left moves right to left on the centre line`() {
-        val p = swipe(box, SwipeDirection.LEFT)!!
-        // 15% of 800 = 120
-        assertEquals(780, p.startX)
-        assertEquals(220, p.endX)
-        assertEquals(700, p.startY)
-        assertEquals(700, p.endY)
+    fun `swipe left starts near the row's right side, at its height`() {
+        // 15% of the row's 800 = 120
+        assertEquals(SwipePath(780, 1050, 32, 1050), swipe(row, SwipeDirection.LEFT))
     }
 
     @Test
-    fun `swipe right moves left to right`() {
-        val p = swipe(box, SwipeDirection.RIGHT)!!
-        assertEquals(220, p.startX)
-        assertEquals(780, p.endX)
-        assertEquals(p.startY, p.endY)
+    fun `swipe right starts near the row's left side`() {
+        assertEquals(SwipePath(220, 1050, 1048, 1050), swipe(row, SwipeDirection.RIGHT))
     }
 
     @Test
-    fun `bounds larger than the screen are clipped to it`() {
-        val p = swipe(SwipeBounds(-500, -500, 5000, 5000), SwipeDirection.DOWN)!!
-        assertTrue(p.startY >= 0 && p.endY <= screenH)
-        assertTrue(p.startX in 0..screenW)
-        assertEquals(1080 / 2, p.startX)
+    fun `an element partly off screen starts inside its visible part`() {
+        val p = swipe(GestureBounds(0, 1800, 1080, 2400), SwipeDirection.UP)!!
+        // Visible part 1800..1968 (168 tall), 15% = 25
+        assertEquals(SwipePath(540, 1943, 540, 32), p)
     }
 
     @Test
     fun `swipe stays inside the system gesture edge inset`() {
-        val full = SwipeBounds(0, 0, screenW, screenH)
+        val full = GestureBounds(0, 0, screenW, screenH)
         for (direction in SwipeDirection.entries) {
             val p = swipe(full, direction)!!
             for ((x, y) in listOf(p.startX to p.startY, p.endX to p.endY)) {
@@ -77,34 +60,78 @@ class SwipeGeometryTest {
 
     @Test
     fun `edge inset scales with density`() {
-        val full = SwipeBounds(0, 0, screenW, screenH)
-        val p = SwipeGeometry.computeSwipe(full, screenW, screenH, SwipeDirection.RIGHT, 3f)!!
-        // Safe width 1080 - 192 = 888, 15% = 133 -> start at 96 + 133
-        assertEquals(96 + 133, p.startX)
-        assertEquals(984 - 133, p.endX)
+        val p = SwipeGeometry.computeSwipe(row, screenW, screenH, SwipeDirection.RIGHT, 3f)!!
+        assertEquals(984, p.endX)
     }
 
     @Test
-    fun `bounds fully inside the edge inset have no swipe`() {
-        assertNull(swipe(SwipeBounds(0, 0, 20, 20), SwipeDirection.UP))
+    fun `an element inside the edge inset has no swipe`() {
+        assertNull(swipe(GestureBounds(0, 0, 20, 20), SwipeDirection.UP))
     }
 
     @Test
-    fun `bounds off screen have no swipe`() {
-        assertNull(swipe(SwipeBounds(2000, 3000, 2500, 3500), SwipeDirection.LEFT))
+    fun `an element off screen has no swipe`() {
+        assertNull(swipe(GestureBounds(2000, 3000, 2500, 3500), SwipeDirection.LEFT))
     }
 
     @Test
     fun `empty bounds have no swipe`() {
-        assertNull(swipe(SwipeBounds(300, 300, 300, 300), SwipeDirection.DOWN))
+        assertNull(swipe(GestureBounds(300, 300, 300, 300), SwipeDirection.DOWN))
+    }
+}
+
+class HeldSwipeTest {
+
+    // Straight up, 1000px long.
+    private val path = SwipePath(500, 1500, 500, 500)
+
+    private fun HeldSwipe.drain(): List<SwipeStep> = generateSequence { next() }.toList()
+
+    @Test
+    fun `while held it moves a step at a time along the path`() {
+        val swipe = HeldSwipe(path, stepPx = 100, minDistancePx = 50)
+
+        assertEquals(SwipeStep.Move(GesturePoint(500, 1500), GesturePoint(500, 1400)), swipe.next())
+        assertEquals(SwipeStep.Move(GesturePoint(500, 1400), GesturePoint(500, 1300)), swipe.next())
     }
 
     @Test
-    fun `clipped span measures along the swipe axis after clipping`() {
-        val b = SwipeBounds(-100, 1500, 500, 2600)
-        assertEquals(500, SwipeGeometry.clippedSpan(b, screenW, screenH, SwipeDirection.UP))
-        assertEquals(500, SwipeGeometry.clippedSpan(b, screenW, screenH, SwipeDirection.LEFT))
-        assertEquals(0, SwipeGeometry.clippedSpan(SwipeBounds(0, 3000, 10, 3100), screenW, screenH, SwipeDirection.UP))
-        assertNotNull(swipe(b, SwipeDirection.UP))
+    fun `release lifts where the finger is`() {
+        val swipe = HeldSwipe(path, stepPx = 100, minDistancePx = 50)
+        swipe.next()
+        swipe.next()
+
+        swipe.release()
+
+        assertEquals(listOf(SwipeStep.Lift(GesturePoint(500, 1300))), swipe.drain())
+    }
+
+    @Test
+    fun `a release before the minimum distance still moves that far`() {
+        val swipe = HeldSwipe(path, stepPx = 30, minDistancePx = 80)
+        swipe.next()
+
+        swipe.release()
+
+        assertEquals(
+            listOf(
+                SwipeStep.Move(GesturePoint(500, 1470), GesturePoint(500, 1440)),
+                SwipeStep.Move(GesturePoint(500, 1440), GesturePoint(500, 1420)),
+                SwipeStep.Lift(GesturePoint(500, 1420))
+            ),
+            swipe.drain()
+        )
+    }
+
+    @Test
+    fun `held past the end it stops at the end and lifts`() {
+        val swipe = HeldSwipe(path, stepPx = 400, minDistancePx = 50)
+
+        val steps = swipe.drain()
+
+        assertEquals(SwipeStep.Move(GesturePoint(500, 700), GesturePoint(500, 500)), steps[2])
+        assertEquals(SwipeStep.Lift(GesturePoint(500, 500)), steps.last())
+        assertEquals(4, steps.size)
+        assertNull(swipe.next())
     }
 }

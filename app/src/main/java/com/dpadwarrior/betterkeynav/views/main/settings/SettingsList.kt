@@ -152,55 +152,34 @@ fun SettingsList(
             }
         }
 
+        val gestures = gesturesSummary(state)
         SettingsSection(title = "Gestures") {
             row {
-                KeyBindingRow(
-                    target = KeyBindingTarget.SWIPE_UP,
-                    state = state,
+                SectionLinkRow(
+                    stop = FocusStop.GESTURES,
                     stops = stops,
-                    title = "Swipe up",
-                    description = "Swipes up inside the focused element",
-                    onEdit = onEdit,
-                    dimmed = dimmed
-                )
-            }
-            row {
-                KeyBindingRow(
-                    target = KeyBindingTarget.SWIPE_DOWN,
-                    state = state,
-                    stops = stops,
-                    title = "Swipe down",
-                    description = "Swipes down inside the focused element",
-                    onEdit = onEdit,
-                    dimmed = dimmed
-                )
-            }
-            row {
-                KeyBindingRow(
-                    target = KeyBindingTarget.SWIPE_LEFT,
-                    state = state,
-                    stops = stops,
-                    title = "Swipe left",
-                    description = "Swipes left inside the focused element",
-                    onEdit = onEdit,
-                    dimmed = dimmed
-                )
-            }
-            row {
-                KeyBindingRow(
-                    target = KeyBindingTarget.SWIPE_RIGHT,
-                    state = state,
-                    stops = stops,
-                    title = "Swipe right",
-                    description = "Swipes right inside the focused element",
-                    onEdit = onEdit,
+                    title = "Gestures",
+                    description = "Swipe, tap, pinch and rotate keys for the focused item",
+                    summary = gestures,
+                    onClick = { onAction(SettingsAction.OpenGestures) },
                     dimmed = dimmed
                 )
             }
         }
 
+        val dpad = dpadSummary(state)
         SettingsSection(title = "D-pad remapping") {
-            dpadRows(state = state, stops = stops, onAction = onAction, onEdit = onEdit, dimmed = dimmed)
+            row {
+                SectionLinkRow(
+                    stop = FocusStop.DPAD_REMAPPING,
+                    stops = stops,
+                    title = "D-pad remapping",
+                    description = "Turns QWERTY keys into D-pad keys. Needs Shizuku",
+                    summary = dpad,
+                    onClick = { onAction(SettingsAction.OpenDpadRemapping) },
+                    dimmed = dimmed
+                )
+            }
         }
 
         SettingsSection(title = "System shortcuts") {
@@ -229,18 +208,27 @@ fun SettingsList(
         }
     }
 
-    editing?.let { target ->
-        KeyBindingDialog(
-            target = target,
-            currentKeyCode = state.keyCodeFor(target),
-            warningFor = { state.keyWarning(target, it) },
-            onDismiss = { editing = null },
-            onConfirm = { keyCode ->
-                onAction(SettingsAction.SetKey(target, keyCode))
-                editing = null
-            }
-        )
-    }
+    editing?.let { EditKeyBindingDialog(it, state, onAction) { editing = null } }
+}
+
+/** The key binding dialog for [target]; closes via [onDismiss] after a key is set. */
+@Composable
+fun EditKeyBindingDialog(
+    target: KeyBindingTarget,
+    state: SettingsState,
+    onAction: (SettingsAction) -> Unit,
+    onDismiss: () -> Unit
+) {
+    KeyBindingDialog(
+        target = target,
+        currentKeyCode = state.keyCodeFor(target),
+        warningFor = { state.keyWarning(target, it) },
+        onDismiss = onDismiss,
+        onConfirm = { keyCode ->
+            onAction(SettingsAction.SetKey(target, keyCode))
+            onDismiss()
+        }
+    )
 }
 
 private val QuickJumpHintStyle.label: String
@@ -288,7 +276,7 @@ private fun SettingsListPreviewWithBindings() {
             shizukuState = ShizukuState.READY
         )
         SettingsList(
-            state = state.copy(conflicts = KeyConflicts.find(state.keyBindings)),
+            state = state.copy(conflicts = KeyConflicts.find(state.activeKeyBindings)),
             stops = remember { FocusStops() },
             onAction = {}
         )

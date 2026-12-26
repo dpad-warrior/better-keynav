@@ -2,7 +2,9 @@ package com.dpadwarrior.betterkeynav.accessibility.keys
 
 import android.view.KeyEvent
 import com.dpadwarrior.betterkeynav.accessibility.SwipeDirection
+import com.dpadwarrior.betterkeynav.accessibility.SwipeMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,13 +35,57 @@ class SwipeKeyTest {
     }
 
     @Test
-    fun `a held key swipes once, and its repeats and release are consumed`() {
+    fun `a held key keeps one swipe going until it's released, and the app sees none of it`() {
         assertTrue(h.down(up))
+        assertTrue(h.screen.gestureHeld)
         assertTrue(h.repeat(up, 1))
         assertTrue(h.repeat(up, 2))
+        assertTrue(h.screen.gestureHeld)
+
         assertTrue(h.up(up))
 
         assertEquals(listOf(SwipeDirection.UP), h.screen.swipes)
+        assertFalse(h.screen.gestureHeld)
+    }
+
+    @Test
+    fun `releasing the key ends the swipe even if the keyboard came up while it was held`() {
+        h.down(up)
+        h.screen.imeVisible = true
+
+        assertTrue(h.up(up))
+
+        assertFalse(h.screen.gestureHeld)
+    }
+
+    @Test
+    fun `a swipe key that's also the touch lock key ends its swipe on a short press`() {
+        h.settings.touchLockKeyCode = up
+
+        h.press(up)
+        assertFalse(h.screen.gestureHeld)
+        h.press(up)
+
+        assertEquals(listOf(SwipeDirection.UP, SwipeDirection.UP), h.screen.swipes)
+        assertFalse(h.screen.gestureHeld)
+        assertFalse(h.blocker.blocking)
+    }
+
+    @Test
+    fun `a release with no swipe held ends nothing`() {
+        h.screen.imeVisible = true
+        h.press(up)
+
+        assertEquals(0, h.screen.gestureEnds)
+    }
+
+    @Test
+    fun `swipes use the mode from settings`() {
+        h.press(up)
+        h.settings.swipeMode = SwipeMode.QUICK
+        h.press(down)
+
+        assertEquals(listOf(SwipeMode.HOLD, SwipeMode.QUICK), h.screen.swipeModes)
     }
 
     @Test

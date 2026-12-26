@@ -32,6 +32,7 @@ class KeyPipeline(
     private val statusToast: StatusToast,
     private val touchBlocker: TouchBlocker,
     private val longPressTimer: LongPressTimer,
+    private val settingsWriter: SettingsWriter,
 ) {
 
     companion object {
@@ -83,10 +84,33 @@ class KeyPipeline(
         setTouchLocked(!touchLockEngaged)
     }
 
+    // The Switch gesture mode binding is a long press too, detected the same way as Touch Lock's
+    // (see above): withheld DOWN, timer on DOWN, short press replayed on UP.
+    private var swipeModePendingDown: KeyInput? = null
+    private var swipeModeLongPressFired = false
+    private val swipeModeLongPressRunnable = Runnable {
+        swipeModePendingDown = null
+        // Quick Jump opened while the key was down (e.g. it's also the click modifier, held
+        // first): leave the mode alone and let the rest of the press go through normally.
+        if (quickJumpTargets != null) return@Runnable
+        swipeModeLongPressFired = true
+        val mode = settings.swipeMode.other
+        settingsWriter.setSwipeMode(mode)
+        statusToast.show("Gesture mode: ${mode.label}")
+    }
+
     // Whether the user has Touch Lock switched on. The overlay is only actually up while this is
     // true AND the foreground app is one the lock applies to (per the app filter) - switching to
     // an excluded app steps the overlay aside, coming back puts it up again. Main thread only.
     private var touchLockEngaged = false
+
+    // The key holding a gesture down, so its release ends the gesture.
+    private var heldGestureKey: Int? = null
+
+    // Whether the swipe modifier is currently held. Tracked on every key event (see
+    // trackSwipeModifier), so it's right even when other handling returns early. Main thread only.
+    private var swipeModifierHeld = false
+
     private var touchLockForegroundPackage: String? = null
 
     // Whether touches are currently being blocked, and by which mechanism. Preferred (API 34+):
@@ -130,6 +154,11 @@ class KeyPipeline(
     // a press. Main thread only.
     private var scrollKeyUpToSwallow: Int? = null
 
+    // Set when a d-pad key DOWN was swallowed because a touch gesture was running (see
+    // KeyScreen.isGestureActive): the matching key UP is swallowed too, even if the gesture has
+    // finished by then. Main thread only.
+    private var gestureKeyUpToSwallow: Int? = null
+
     // Letters give up to 26 hints per page (A-Z) instead of 10 (0-9) - handy on QWERTY hardware
     // keyboards where every hint is a single direct keypress with no modifier chord needed.
     // Fewer when some of those keys are remapped to the d-pad.
@@ -139,6 +168,9 @@ class KeyPipeline(
     /** Returns true if the event was consumed, false if it should go on to the app. */
     fun onKeyEvent(event: KeyInput): Boolean {
         trackClickModifier(event)
+        trackSwipeModifier(event)
+
+        if (endHeldGesture(event)) return true
 
         // Pass all keys through when the app is disabled.
         if (!settings.appEnabled) {
@@ -153,6 +185,7 @@ class KeyPipeline(
         }
 
         if (handleTouchLockKey(event)) return true
+        if (handleSwipeModeKey(event)) return true
 
         return handleKeyEvent(event)
     }
@@ -173,6 +206,7 @@ class KeyPipeline(
         inputModeFromIme = false
         inputModeBanner.hide()
         cancelTouchLock()
+        cancelSwipeModePress()
     }
 
     /** Hint keys must not outlive the screen: the next thing typed may be a lockscreen password. */
@@ -191,6 +225,13 @@ class KeyPipeline(
     /** Never leave the screen locked with no key that can unlock it. */
     fun onTouchLockKeyRebound() = cancelTouchLock()
 
+    /** A rebind invalidates a press of the old key that's still withheld. */
+    fun onSwipeModeKeyRebound() = cancelSwipeModePress()
+
+    fun onSwipeModifierRebound() {
+        swipeModifierHeld = false
+    }
+
     fun onTouchLockFilterChanged() = syncTouchBlocking()
 
     /** Takes down everything the pipeline put on screen. */
@@ -198,6 +239,7 @@ class KeyPipeline(
         exitQuickJump()
         inputModeBanner.hide()
         longPressTimer.cancel(touchLockLongPressRunnable)
+        longPressTimer.cancel(swipeModeLongPressRunnable)
         touchBlocker.hideShield()
         statusToast.hide()
     }
@@ -258,6 +300,25 @@ class KeyPipeline(
     }
 
     /**
+     * Keeps [swipeModifierHeld] in sync, the way [trackClickModifier] does for the click
+     * modifier, including the meta-state resync for a meta modifier.
+     */
+    private fun trackSwipeModifier(event: KeyInput) {
+        val modifier = settings.swipeModifierKeyCode
+        swipeModifierHeld = when {
+            modifier == null -> false
+            event.keyCode == modifier -> when (event.action) {
+                KeyEvent.ACTION_DOWN -> true
+                KeyEvent.ACTION_UP -> false
+                else -> swipeModifierHeld
+            }
+            ClickModifier.metaMaskFor(modifier) != 0 ->
+                (event.metaState and ClickModifier.metaMaskFor(modifier)) != 0
+            else -> swipeModifierHeld
+        }
+    }
+
+    /**
      * Whether a System UI text field (lockscreen password, notification inline reply) has input
      * focus. Keys typed there must never be intercepted - see [handleKeyEvent].
      */
@@ -270,6 +331,17 @@ class KeyPipeline(
         } finally {
             if (root == null) rootNode.recycle()
         }
+    }
+
+    /**
+     * Releasing a held gesture key always ends its gesture, whatever changed while it was held.
+     * Returns true if [event] was that release.
+     */
+    private fun endHeldGesture(event: KeyInput): Boolean {
+        if (event.action != KeyEvent.ACTION_UP || event.keyCode != heldGestureKey) return false
+        heldGestureKey = null
+        screen.endGesture()
+        return true
     }
 
     /**
@@ -301,7 +373,7 @@ class KeyPipeline(
                 // No withheld DOWN (e.g. the DOWN went through in Input Mode): not ours.
                 val down = touchLockPendingDown ?: return false
                 touchLockPendingDown = null
-                replayShortPress(down, event)
+                replayShortPress(down, event, "Touch lock")
                 return true
             }
         }
@@ -309,19 +381,62 @@ class KeyPipeline(
     }
 
     /**
-     * A short press of the Touch Lock key keeps the key's normal meaning: run it through the
-     * regular pipeline (so it still triggers any other BetterKeyNav binding on the same key), and
+     * Long-press detection for the Switch gesture mode binding, modeled on [handleTouchLockKey].
+     * Skipped while Quick Jump is open (so the key can double as the click modifier in hint
+     * mode), in Input Mode and in System UI text fields, and while the keyboard is up or touch
+     * lock is on, where gesture keys don't act either. Returns true if the event was consumed here.
+     */
+    private fun handleSwipeModeKey(event: KeyInput): Boolean {
+        val modeKey = settings.swipeModeKeyCode ?: return false
+        if (event.keyCode != modeKey) return false
+
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                // Only gate the start of a press, so an UP whose DOWN we withheld is still resolved.
+                if (swipeModePendingDown == null && !swipeModeLongPressFired) {
+                    if (quickJumpTargets != null || isInputModeActive || touchLockEngaged ||
+                        screen.isImeVisible() || isSystemUiTextFieldFocused()) return false
+                    swipeModePendingDown = event.copy()
+                    longPressTimer.schedule(swipeModeLongPressRunnable)
+                }
+                return true
+            }
+            KeyEvent.ACTION_UP -> {
+                longPressTimer.cancel(swipeModeLongPressRunnable)
+                if (swipeModeLongPressFired) {
+                    swipeModeLongPressFired = false
+                    return true
+                }
+                val down = swipeModePendingDown ?: return false
+                swipeModePendingDown = null
+                replayShortPress(down, event, "Swipe mode")
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun cancelSwipeModePress() {
+        longPressTimer.cancel(swipeModeLongPressRunnable)
+        swipeModePendingDown = null
+        swipeModeLongPressFired = false
+    }
+
+    /**
+     * A short press of a long-press key (Touch Lock, Switch gesture mode) keeps the key's normal
+     * meaning: run it through the regular pipeline (so it still triggers any other BetterKeyNav binding on the same key), and
      * if nothing there wants it, forward it to the foreground app via Shizuku. Without Shizuku
      * there's no way to un-swallow a key from an accessibility service, so the press is dropped.
      */
-    private fun replayShortPress(down: KeyInput, up: KeyInput) {
+    private fun replayShortPress(down: KeyInput, up: KeyInput, binding: String) {
         val consumed = handleKeyEvent(down)
-        handleKeyEvent(up)
+        // The replayed DOWN may have started a gesture (a gesture key that's also a long-press key).
+        if (!endHeldGesture(up)) handleKeyEvent(up)
         if (consumed) return
         if (injector.sendKeyEvent(down.keyCode)) {
-            if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "Touch lock key short press forwarded to app: ${down.keyCode}")
+            if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "$binding key short press forwarded to app: ${down.keyCode}")
         } else {
-            Log.d("BetterKeyNav", "Touch lock key short press dropped (Shizuku ${injector.state.value})")
+            Log.d("BetterKeyNav", "$binding key short press dropped (Shizuku ${injector.state.value})")
         }
     }
 
@@ -401,6 +516,11 @@ class KeyPipeline(
 
     /** The regular key pipeline. Returns true if the event was consumed. */
     private fun handleKeyEvent(event: KeyInput): Boolean {
+        // The key holding a gesture belongs to it until released (endHeldGesture, in onKeyEvent):
+        // repeats must neither reach the app nor be recorded by the D-pad gate below, whose
+        // gestureKeyUpToSwallow would then eat the key's next UP.
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == heldGestureKey) return true
+
         // A System UI text field wins over an open Quick Jump. Checked first, so that none of the
         // session's keys - the click modifier included - are taken from a password.
         closeQuickJumpOverSystemUiTextField()
@@ -445,6 +565,12 @@ class KeyPipeline(
 
             if (event.action == KeyEvent.ACTION_UP && event.keyCode == scrollKeyUpToSwallow) {
                 scrollKeyUpToSwallow = null
+                rootNode.recycle()
+                return true
+            }
+
+            if (event.action == KeyEvent.ACTION_UP && event.keyCode == gestureKeyUpToSwallow) {
+                gestureKeyUpToSwallow = null
                 rootNode.recycle()
                 return true
             }
@@ -524,11 +650,39 @@ class KeyPipeline(
                 return false
             }
 
-            // Swipe bindings: Quick Jump is modal and returned earlier, Input Mode and System UI
+            // A d-pad key would move focus mid-gesture and fight the focus restore that follows
+            // it, so it does nothing until the gesture is over. Once it is, a pending restore
+            // runs first so the move starts from the restored focus.
+            // With the swipe modifier held, a D-pad key swipes that way instead of moving focus.
+            // Before the gate below, which would otherwise swallow it while a swipe is running.
+            if (!imeVisible && !touchLockEngaged && handleSwipeModifierKey(event, rootNode)) {
+                rootNode.recycle()
+                return true
+            }
+
+            val isDpadKey = event.keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                (settings.dpadModeEnabled && dpadKeyEventFor(event.keyCode) != null)
+            if (isDpadKey) {
+                if (screen.isGestureActive()) {
+                    if (event.action == KeyEvent.ACTION_DOWN) {
+                        gestureKeyUpToSwallow = event.keyCode
+                        if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "D-pad key ${event.keyCode} ignored: gesture in progress")
+                    }
+                    rootNode.recycle()
+                    return true
+                }
+                if (event.action == KeyEvent.ACTION_DOWN) screen.settleGesture()
+            }
+
+            // Gesture bindings: Quick Jump is modal and returned earlier, Input Mode and System UI
             // text fields above. Nothing is dispatched while touch lock is engaged or the
             // on-screen keyboard is up (so real typing isn't hijacked); the key then falls
             // through to the rest of the pipeline.
-            if (!imeVisible && !touchLockEngaged && handleSwipeKey(event, rootNode)) {
+            if (!imeVisible && !touchLockEngaged && handleGestureKey(event, rootNode)) {
                 rootNode.recycle()
                 return true
             }
@@ -646,23 +800,71 @@ class KeyPipeline(
         return false
     }
 
-    private fun swipeDirectionFor(keyCode: Int): SwipeDirection? = when (keyCode) {
-        settings.swipeUpKeyCode -> SwipeDirection.UP
-        settings.swipeDownKeyCode -> SwipeDirection.DOWN
-        settings.swipeLeftKeyCode -> SwipeDirection.LEFT
-        settings.swipeRightKeyCode -> SwipeDirection.RIGHT
-        else -> null
+    /** The swipe keys only act under [SwipeTrigger.DEDICATED]; under MODIFIER they're unbound. */
+    private fun swipeDirectionFor(keyCode: Int): SwipeDirection? {
+        if (settings.swipeTrigger != SwipeTrigger.DEDICATED) return null
+        return when (keyCode) {
+            settings.swipeUpKeyCode -> SwipeDirection.UP
+            settings.swipeDownKeyCode -> SwipeDirection.DOWN
+            settings.swipeLeftKeyCode -> SwipeDirection.LEFT
+            settings.swipeRightKeyCode -> SwipeDirection.RIGHT
+            else -> null
+        }
+    }
+
+    /** What pressing [keyCode] starts, or null if it isn't a gesture key. Pinch and rotate act under either trigger. */
+    private fun gestureStarterFor(keyCode: Int): ((ScreenNode) -> Boolean)? {
+        val mode = settings.swipeMode
+        if (keyCode == settings.tapKeyCode) return { screen.startTap(it) }
+        swipeDirectionFor(keyCode)?.let { direction -> return { screen.startSwipe(it, direction, mode) } }
+        return when (keyCode) {
+            settings.pinchOutKeyCode -> ({ root: ScreenNode -> screen.startPinch(root, PinchDirection.OUT, mode) })
+            settings.pinchInKeyCode -> ({ root: ScreenNode -> screen.startPinch(root, PinchDirection.IN, mode) })
+            settings.rotateCwKeyCode -> ({ root: ScreenNode -> screen.startRotate(root, RotateDirection.CW, mode) })
+            settings.rotateCcwKeyCode -> ({ root: ScreenNode -> screen.startRotate(root, RotateDirection.CCW, mode) })
+            else -> null
+        }
     }
 
     /**
-     * Swipe bindings: a press dispatches one swipe inside the focused element. The DOWN, its
-     * repeats and the UP are all consumed, but only the first DOWN dispatches. Returns true if
-     * [event] was a swipe key.
+     * Gesture bindings. A gesture key's first DOWN starts its gesture on the focused element: the
+     * tap key presses and holds a finger, a swipe, pinch or rotate key moves them, and in
+     * [SwipeMode.HOLD] keeps moving while the key is held (the swipe mode key is a long press, see
+     * [handleSwipeModeKey]). The UP (see [onKeyEvent]) ends it. The DOWN, its repeats and the UP
+     * are all consumed. Returns true if [event] was a gesture key.
      */
-    private fun handleSwipeKey(event: KeyInput, rootNode: ScreenNode): Boolean {
-        val direction = swipeDirectionFor(event.keyCode) ?: return false
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            screen.performSwipe(rootNode, direction)
+    private fun handleGestureKey(event: KeyInput, rootNode: ScreenNode): Boolean {
+        val start = gestureStarterFor(event.keyCode) ?: return false
+        val firstDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        if (firstDown && start(rootNode)) heldGestureKey = event.keyCode
+        return true
+    }
+
+    /**
+     * Under [SwipeTrigger.MODIFIER], the swipe modifier held plus a D-pad key - a real one, or a
+     * key remapped to one - starts a swipe that way, like a swipe key, and the DOWN is consumed
+     * even when no swipe starts
+     * (the user is asking for a swipe, not a focus move). D-pad Select isn't a direction. An UP
+     * is left to [endHeldGesture], or, when no swipe started, to [gestureKeyUpToSwallow]. Returns
+     * true if [event] was consumed.
+     */
+    private fun handleSwipeModifierKey(event: KeyInput, rootNode: ScreenNode): Boolean {
+        if (settings.swipeTrigger != SwipeTrigger.MODIFIER) return false
+        if (!swipeModifierHeld || event.action != KeyEvent.ACTION_DOWN) return false
+        val remapped = if (settings.dpadModeEnabled) dpadKeyEventFor(event.keyCode) else null
+        val direction = when (remapped ?: event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> SwipeDirection.UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> SwipeDirection.DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT -> SwipeDirection.LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> SwipeDirection.RIGHT
+            else -> return false
+        }
+        if (event.repeatCount == 0) {
+            if (screen.startSwipe(rootNode, direction, settings.swipeMode)) {
+                heldGestureKey = event.keyCode
+            } else {
+                gestureKeyUpToSwallow = event.keyCode
+            }
         }
         return true
     }
