@@ -784,22 +784,10 @@ class KeyPipeline(
                 // Logging every key code would make release logcat a keylogger.
                 if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "Input event received. Key code: ${event.keyCode}")
 
-                // System-wide actions (notifications, quick settings) - work everywhere,
-                // including from inside System UI itself (e.g. notifications -> quick settings).
+                // The shade cycle (notifications, quick settings) works everywhere, including
+                // from inside System UI itself (e.g. notifications -> quick settings).
                 if (event.keyCode == settings.openNotificationsKeyCode) {
                     cycleShade()
-                    shortcutKeysDown += event.keyCode
-                    rootNode.recycle()
-                    return true
-                }
-                val globalAction = globalActionFor(event.keyCode)
-                if (globalAction != null) {
-                    val performed = screen.performGlobalAction(globalAction)
-                    Log.d("BetterKeyNav", "Global action $globalAction performed: $performed")
-                    // Quick settings opened here is a step of the cycle, so the cycle key closes it.
-                    if (globalAction == AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS) {
-                        shadeStep = ShadeStep.QUICK_SETTINGS
-                    }
                     shortcutKeysDown += event.keyCode
                     rootNode.recycle()
                     return true
@@ -971,11 +959,6 @@ class KeyPipeline(
         }
         val hidden = screen.hideHeadsUp(headsUp)
         Log.d("BetterKeyNav", "Heads-up hidden: $hidden")
-    }
-
-    private fun globalActionFor(keyCode: Int): Int? = when {
-        keyCode == settings.openQuickSettingsKeyCode -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
-        else -> null
     }
 
     private enum class ExitDirection { PREVIOUS, NEXT }

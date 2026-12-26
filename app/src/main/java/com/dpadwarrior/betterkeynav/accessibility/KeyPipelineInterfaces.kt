@@ -215,7 +215,6 @@ interface KeySettings {
     val dpadRightKeyCode: Int?
     val dpadSelectKeyCode: Int?
     val openNotificationsKeyCode: Int?
-    val openQuickSettingsKeyCode: Int?
     val dismissHeadsUpKeyCode: Int?
     val clearModifierKeyCode: Int?
 }
@@ -254,7 +253,6 @@ class MutableKeySettings(private val capturingKey: () -> Boolean = { false }) : 
     @Volatile override var dpadRightKeyCode: Int? = null
     @Volatile override var dpadSelectKeyCode: Int? = null
     @Volatile override var openNotificationsKeyCode: Int? = null
-    @Volatile override var openQuickSettingsKeyCode: Int? = null
     @Volatile override var dismissHeadsUpKeyCode: Int? = null
     @Volatile override var clearModifierKeyCode: Int? = null
 }

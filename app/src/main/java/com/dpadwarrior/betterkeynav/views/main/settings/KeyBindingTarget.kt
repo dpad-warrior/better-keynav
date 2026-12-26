@@ -24,7 +24,6 @@ enum class KeyBindingTarget(val label: String) {
     DPAD_RIGHT("D-pad Right"),
     DPAD_SELECT("D-pad Select"),
     OPEN_NOTIFICATIONS("Notification shade"),
-    OPEN_QUICK_SETTINGS("Open quick settings"),
     DISMISS_HEADS_UP("Hide popup notification"),
     CLEAR_MODIFIER("Clear notification modifier")
 }

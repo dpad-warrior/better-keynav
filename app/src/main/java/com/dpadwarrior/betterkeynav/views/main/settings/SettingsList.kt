@@ -196,17 +196,6 @@ fun SettingsList(
             }
             row {
                 KeyBindingRow(
-                    target = KeyBindingTarget.OPEN_QUICK_SETTINGS,
-                    state = state,
-                    stops = stops,
-                    title = "Open quick settings",
-                    description = "Opens quick settings from anywhere",
-                    onEdit = onEdit,
-                    dimmed = dimmed
-                )
-            }
-            row {
-                KeyBindingRow(
                     target = KeyBindingTarget.DISMISS_HEADS_UP,
                     state = state,
                     stops = stops,

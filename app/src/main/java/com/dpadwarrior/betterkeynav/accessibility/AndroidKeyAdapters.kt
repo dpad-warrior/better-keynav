@@ -395,7 +395,7 @@ class ServiceKeyScreen(
         const val RESTORE_FOCUS_DELAY_MS = 150L
         const val NOTIFICATION_ROW_ID = "com.android.systemui:id/expandableNotificationRow"
         const val MAX_HEADS_UP_NODES = 300
-        const val SWIPE_DURATION_MS = 150L
+        const val SWIPE_DURATION_MS = 350L
     }
 }
 

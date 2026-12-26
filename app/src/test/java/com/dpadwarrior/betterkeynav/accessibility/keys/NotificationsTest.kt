@@ -21,9 +21,8 @@ class NotificationsTest {
             val h = Harness(window(button(0), packageName = packageName)).bindEverything()
 
             assertTrue(h.down(KeyEvent.KEYCODE_N))
-            assertTrue(h.down(KeyEvent.KEYCODE_S))
 
-            assertEquals(listOf(notifications, quickSettings), h.screen.globalActions)
+            assertEquals(listOf(notifications), h.screen.globalActions)
         }
     }
 
@@ -33,7 +32,6 @@ class NotificationsTest {
 
         assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_D))
         assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_N))
-        assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_S))
     }
 
     @Test
@@ -78,16 +76,6 @@ class NotificationsTest {
         h.press(KeyEvent.KEYCODE_N)
 
         assertEquals(listOf(notifications, quickSettings, notifications, quickSettings), h.screen.globalActions)
-        assertEquals(0, h.screen.shadeClosings)
-    }
-
-    @Test
-    fun `the quick settings key leaves the cycle alone`() {
-        val h = harness()
-        h.press(KeyEvent.KEYCODE_S)
-        h.press(KeyEvent.KEYCODE_S)
-
-        assertEquals(listOf(quickSettings, quickSettings), h.screen.globalActions)
         assertEquals(0, h.screen.shadeClosings)
     }
 
@@ -198,17 +186,6 @@ class NotificationsTest {
 
         for (key in listOf(KeyEvent.KEYCODE_N, KeyEvent.KEYCODE_D)) assertEquals(PASSED, h.press(key))
         assertEquals(emptyList<Int>(), h.screen.globalActions)
-    }
-
-    @Test
-    fun `the quick settings key makes the cycle key close the shade`() {
-        val h = harness()
-
-        h.press(KeyEvent.KEYCODE_S)
-        h.press(KeyEvent.KEYCODE_N)
-
-        assertEquals(listOf(quickSettings), h.screen.globalActions)
-        assertEquals(1, h.screen.shadeClosings)
     }
 
     @Test

@@ -30,11 +30,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private val globalActionKeyCodes = combine(
         prefs.openNotificationsKeyCode,
-        prefs.openQuickSettingsKeyCode,
         prefs.dismissHeadsUpKeyCode,
         prefs.clearModifierKeyCode
-    ) { notifications, quickSettings, dismissHeadsUp, clearModifier ->
-        GlobalActionKeyCodes(notifications, quickSettings, dismissHeadsUp, clearModifier)
+    ) { notifications, dismissHeadsUp, clearModifier ->
+        GlobalActionKeyCodes(notifications, dismissHeadsUp, clearModifier)
     }
 
     val uiState = combine(
@@ -104,7 +103,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }.combine(globalActionKeyCodes) { state, codes ->
         state.copy(
             openNotifications = codes.openNotifications,
-            openQuickSettings = codes.openQuickSettings,
             dismissHeadsUp = codes.dismissHeadsUp,
             clearModifierKeyCode = codes.clearModifier
         )
@@ -197,7 +195,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             KeyBindingTarget.DPAD_RIGHT -> prefs.setDpadRightKeyCode(keyCode)
             KeyBindingTarget.DPAD_SELECT -> prefs.setDpadSelectKeyCode(keyCode)
             KeyBindingTarget.OPEN_NOTIFICATIONS -> prefs.setOpenNotificationsKeyCode(keyCode)
-            KeyBindingTarget.OPEN_QUICK_SETTINGS -> prefs.setOpenQuickSettingsKeyCode(keyCode)
             KeyBindingTarget.DISMISS_HEADS_UP -> prefs.setDismissHeadsUpKeyCode(keyCode)
             KeyBindingTarget.CLEAR_MODIFIER -> prefs.setClearModifierKeyCode(keyCode)
         }
@@ -225,7 +222,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
 private data class GlobalActionKeyCodes(
     val openNotifications: Int?,
-    val openQuickSettings: Int?,
     val dismissHeadsUp: Int?,
     val clearModifier: Int?
 )

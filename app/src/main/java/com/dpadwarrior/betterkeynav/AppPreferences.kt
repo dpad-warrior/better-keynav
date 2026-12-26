@@ -58,7 +58,6 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
     private val DPAD_RIGHT_KEY_CODE = intPreferencesKey("dpad_right_key_code")
     private val DPAD_SELECT_KEY_CODE = intPreferencesKey("dpad_select_key_code")
     private val OPEN_NOTIFICATIONS_KEY_CODE = intPreferencesKey("open_notifications_key_code")
-    private val OPEN_QUICK_SETTINGS_KEY_CODE = intPreferencesKey("open_quick_settings_key_code")
     private val DISMISS_HEADS_UP_KEY_CODE = intPreferencesKey("dismiss_heads_up_key_code")
     private val CLEAR_MODIFIER_KEY_CODE = intPreferencesKey("clear_modifier_key_code")
 
@@ -188,9 +187,6 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     val openNotificationsKeyCode: Flow<Int?> =
         dataStore.data.map { prefs -> prefs[OPEN_NOTIFICATIONS_KEY_CODE]?.takeIf { it != NO_BINDING } }
-
-    val openQuickSettingsKeyCode: Flow<Int?> =
-        dataStore.data.map { prefs -> prefs[OPEN_QUICK_SETTINGS_KEY_CODE]?.takeIf { it != NO_BINDING } }
 
     val dismissHeadsUpKeyCode: Flow<Int?> =
         dataStore.data.map { prefs -> prefs[DISMISS_HEADS_UP_KEY_CODE]?.takeIf { it != NO_BINDING } }
@@ -332,10 +328,6 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setOpenNotificationsKeyCode(keyCode: Int?) {
         dataStore.edit { prefs -> prefs[OPEN_NOTIFICATIONS_KEY_CODE] = keyCode ?: NO_BINDING }
-    }
-
-    suspend fun setOpenQuickSettingsKeyCode(keyCode: Int?) {
-        dataStore.edit { prefs -> prefs[OPEN_QUICK_SETTINGS_KEY_CODE] = keyCode ?: NO_BINDING }
     }
 
     suspend fun setDismissHeadsUpKeyCode(keyCode: Int?) {

@@ -478,7 +478,6 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
         settings.jumpToFirstKeyCode = KeyEvent.KEYCODE_Q
         settings.jumpToLastKeyCode = KeyEvent.KEYCODE_P
         settings.openNotificationsKeyCode = KeyEvent.KEYCODE_N
-        settings.openQuickSettingsKeyCode = KeyEvent.KEYCODE_S
         settings.dismissHeadsUpKeyCode = KeyEvent.KEYCODE_D
         settings.clearModifierKeyCode = KeyEvent.KEYCODE_SHIFT_LEFT
         settings.swipeTrigger = SwipeTrigger.DEDICATED
@@ -501,7 +500,7 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
     val boundKeys = listOf(
         KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_L,
         KeyEvent.KEYCODE_U, KeyEvent.KEYCODE_M, KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_SPACE,
-        KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_N, KeyEvent.KEYCODE_S,
+        KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_N,
         KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_SHIFT_LEFT,
         KeyEvent.KEYCODE_T, KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_E, KeyEvent.KEYCODE_R,
         KeyEvent.KEYCODE_Y, KeyEvent.KEYCODE_F, KeyEvent.KEYCODE_G, KeyEvent.KEYCODE_H,
