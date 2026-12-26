@@ -45,7 +45,8 @@ enum class FocusStop {
     DPAD_RIGHT,
     DPAD_SELECT,
     OPEN_NOTIFICATIONS,
-    OPEN_QUICK_SETTINGS
+    DISMISS_HEADS_UP,
+    CLEAR_MODIFIER
 }
 
 /**

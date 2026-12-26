@@ -150,6 +150,20 @@ class KeyPipeline(
     // reached the app before the session started keeps its UP passing through to the app.
     private var clickModifierDownConsumed = false
 
+    // Whether the clear modifier is held, tracked like [clickModifierHeld]. Main thread only.
+    private var clearModifierHeld = false
+
+    // Where the Notification shade key last took the shade, or null when it's closed or was
+    // opened some other way. Android doesn't say whether the shade shows notifications or quick
+    // settings, so the cycle follows our own last step. Main thread only.
+    private var shadeStep: ShadeStep? = null
+
+    private enum class ShadeStep { NOTIFICATIONS, QUICK_SETTINGS }
+
+    // Shortcut keys (notifications, hide heads-up) whose DOWN was consumed and whose UP hasn't
+    // arrived, so the app never sees an UP without its DOWN.
+    private val shortcutKeysDown = mutableSetOf<Int>()
+
     // Keys whose DOWN Quick Jump consumed (including the one that opened it) and whose UP hasn't
     // arrived. Their UPs are swallowed even if the session has closed by then, so the app never
     // sees half a press - PhoneWindow fires an app's own Back handling on key UP, for example.
@@ -176,9 +190,12 @@ class KeyPipeline(
     /** Returns true if the event was consumed, false if it should go on to the app. */
     fun onKeyEvent(event: KeyInput): Boolean {
         trackClickModifier(event)
+        trackClearModifier(event)
         trackSwipeModifier(event)
 
         if (endHeldGesture(event)) return true
+        // Before the gates below: the app never got this shortcut's DOWN, so it must not get the UP.
+        if (endShortcutPress(event)) return true
 
         // Pass all keys through when the app is disabled.
         if (!settings.appEnabled) {
@@ -202,6 +219,8 @@ class KeyPipeline(
     fun onWindowsChanged() {
         if (settings.appEnabled) syncInputModeWithIme()
         if (touchLockEngaged) refreshTouchLockForApp()
+        // The shade closed by other means (swipe, Back): the next press starts the cycle over.
+        if (shadeStep != null && !screen.isShadeOpen()) shadeStep = null
     }
 
     fun onWindowStateChanged() {
@@ -230,6 +249,11 @@ class KeyPipeline(
     fun onClickModifierRebound() {
         clickModifierHeld = false
         clickModifierDownConsumed = false
+    }
+
+    /** A rebind invalidates any held state tracked for the old key. */
+    fun onClearModifierRebound() {
+        clearModifierHeld = false
     }
 
     /** Never leave the screen locked with no key that can unlock it. */
@@ -293,40 +317,47 @@ class KeyPipeline(
      * keys) can't leave click mode stuck on.
      */
     private fun trackClickModifier(event: KeyInput) {
-        val modifier = activeClickModifier()
-        val held = when {
-            modifier == null -> false
-            event.keyCode == modifier -> when (event.action) {
-                KeyEvent.ACTION_DOWN -> true
-                KeyEvent.ACTION_UP -> false
-                else -> clickModifierHeld
-            }
-            ClickModifier.metaMaskFor(modifier) != 0 ->
-                (event.metaState and ClickModifier.metaMaskFor(modifier)) != 0
-            else -> clickModifierHeld
-        }
+        val held = modifierHeldAfter(activeClickModifier(), event, clickModifierHeld)
         if (held == clickModifierHeld) return
         clickModifierHeld = held
         if (quickJumpTargets != null) hintOverlay.updateStatus(quickJumpStatus())
     }
 
     /**
-     * Keeps [swipeModifierHeld] in sync, the way [trackClickModifier] does for the click
-     * modifier, including the meta-state resync for a meta modifier.
+     * Whether a held modifier is still held once [event] has happened. A meta modifier is also
+     * resynced from every other key's meta state; any other key is only known from its own events.
      */
-    private fun trackSwipeModifier(event: KeyInput) {
-        val modifier = settings.swipeModifierKeyCode
-        swipeModifierHeld = when {
-            modifier == null -> false
-            event.keyCode == modifier -> when (event.action) {
-                KeyEvent.ACTION_DOWN -> true
-                KeyEvent.ACTION_UP -> false
-                else -> swipeModifierHeld
-            }
-            ClickModifier.metaMaskFor(modifier) != 0 ->
-                (event.metaState and ClickModifier.metaMaskFor(modifier)) != 0
-            else -> swipeModifierHeld
+    private fun modifierHeldAfter(modifier: Int?, event: KeyInput, wasHeld: Boolean): Boolean = when {
+        modifier == null -> false
+        event.keyCode == modifier -> when (event.action) {
+            KeyEvent.ACTION_DOWN -> true
+            KeyEvent.ACTION_UP -> false
+            else -> wasHeld
         }
+        ClickModifier.metaMaskFor(modifier) != 0 ->
+            (event.metaState and ClickModifier.metaMaskFor(modifier)) != 0
+        else -> wasHeld
+    }
+
+    /**
+     * The clear modifier, or null when unbound. Ignored if it's the hide key, or shares its
+     * meta state (Shift left and right): pressing the hide key would then hold the modifier.
+     */
+    private fun activeClearModifier(): Int? {
+        val clear = settings.clearModifierKeyCode ?: return null
+        val hide = settings.dismissHeadsUpKeyCode
+        if (clear == hide) return null
+        val mask = ClickModifier.metaMaskFor(clear)
+        return clear.takeUnless { mask != 0 && mask == ClickModifier.metaMaskFor(hide) }
+    }
+
+    private fun trackClearModifier(event: KeyInput) {
+        clearModifierHeld = modifierHeldAfter(activeClearModifier(), event, clearModifierHeld)
+    }
+
+    /** Keeps [swipeModifierHeld] in sync, the way [trackClickModifier] does for the click modifier. */
+    private fun trackSwipeModifier(event: KeyInput) {
+        swipeModifierHeld = modifierHeldAfter(settings.swipeModifierKeyCode, event, swipeModifierHeld)
     }
 
     /**
@@ -353,6 +384,15 @@ class KeyPipeline(
         heldGestureKey = null
         screen.endGesture()
         return true
+    }
+
+    /**
+     * A shortcut key's DOWN clears any UP still awaited for it (that UP was lost); the UP of a
+     * consumed shortcut DOWN is swallowed. Returns true if [event] was that UP.
+     */
+    private fun endShortcutPress(event: KeyInput): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) shortcutKeysDown -= event.keyCode
+        return event.action == KeyEvent.ACTION_UP && shortcutKeysDown.remove(event.keyCode)
     }
 
     /**
@@ -444,7 +484,7 @@ class KeyPipeline(
     private fun replayShortPress(down: KeyInput, up: KeyInput, binding: String) {
         val consumed = handleKeyEvent(down)
         // The replayed DOWN may have started a gesture (a gesture key that's also a long-press key).
-        if (!endHeldGesture(up)) handleKeyEvent(up)
+        if (!endHeldGesture(up) && !endShortcutPress(up)) handleKeyEvent(up)
         if (consumed) return
         if (injector.sendKeyEvent(down.keyCode)) {
             if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "$binding key short press forwarded to app: ${down.keyCode}")
@@ -560,7 +600,6 @@ class KeyPipeline(
         }
 
         if (quickJumpTargets == null) {
-            // A new DOWN means an UP still awaited for this key was lost.
             if (event.action == KeyEvent.ACTION_DOWN) quickJumpKeysDown -= event.keyCode
             if (event.action == KeyEvent.ACTION_UP && quickJumpKeysDown.remove(event.keyCode)) return true
         }
@@ -762,14 +801,33 @@ class KeyPipeline(
                 // Logging every key code would make release logcat a keylogger.
                 if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "Input event received. Key code: ${event.keyCode}")
 
-                // System-wide actions (notifications, quick settings) - work everywhere,
-                // including from inside System UI itself (e.g. notifications -> quick settings).
-                val globalAction = globalActionFor(event.keyCode)
-                if (globalAction != null) {
-                    val performed = screen.performGlobalAction(globalAction)
-                    Log.d("BetterKeyNav", "Global action $globalAction performed: $performed")
+                // The shade cycle (notifications, quick settings) works everywhere, including
+                // from inside System UI itself (e.g. notifications -> quick settings).
+                if (event.keyCode == settings.openNotificationsKeyCode) {
+                    cycleShade()
+                    shortcutKeysDown += event.keyCode
                     rootNode.recycle()
                     return true
+                }
+
+                // Hide the heads-up popup (or, with the clear modifier held, clear its
+                // notification). With no heads-up showing the key goes on to the app.
+                val dismissKey = settings.dismissHeadsUpKeyCode
+                if (dismissKey != null && event.keyCode == dismissKey) {
+                    val headsUp = screen.headsUp()
+                    if (headsUp != null) {
+                        // A swipe now would cut across the held gesture, as a d-pad key would.
+                        if (screen.isGestureActive()) {
+                            Log.d("BetterKeyNav", "Heads-up hide ignored: gesture in progress")
+                            shortcutKeysDown += event.keyCode
+                            rootNode.recycle()
+                            return true
+                        }
+                        dismissHeadsUp(headsUp)
+                        shortcutKeysDown += event.keyCode
+                        rootNode.recycle()
+                        return true
+                    }
                 }
 
                 // Jump to first focusable element (per-app override, then generic tree-walk).
@@ -894,10 +952,30 @@ class KeyPipeline(
         else -> null
     }
 
-    private fun globalActionFor(keyCode: Int): Int? = when {
-        keyCode == settings.openNotificationsKeyCode -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
-        keyCode == settings.openQuickSettingsKeyCode -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
-        else -> null
+    /**
+     * Closed -> notifications -> quick settings -> closed. A shade that's open but wasn't opened
+     * by this key (the user pulled it down) goes to quick settings, as if it showed notifications.
+     */
+    private fun cycleShade() {
+        val open = screen.isShadeOpen()
+        val step = shadeStep.takeIf { open }
+        val (done, next) = when {
+            !open -> screen.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS) to ShadeStep.NOTIFICATIONS
+            step == ShadeStep.QUICK_SETTINGS -> screen.closeShade() to null
+            else -> screen.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS) to ShadeStep.QUICK_SETTINGS
+        }
+        // A failed action keeps the step, so the next press retries it.
+        if (done) shadeStep = next
+        Log.d("BetterKeyNav", "Shade open=$open, action succeeded=$done, now $shadeStep")
+    }
+
+    private fun dismissHeadsUp(headsUp: ScreenNode) {
+        if (clearModifierHeld && activeClearModifier() != null) {
+            if (headsUp.dismiss()) return
+            statusToast.show("Can't clear this notification")
+        }
+        val hidden = screen.hideHeadsUp(headsUp)
+        Log.d("BetterKeyNav", "Heads-up hide swipe dispatched: $hidden")
     }
 
     private enum class ExitDirection { PREVIOUS, NEXT }

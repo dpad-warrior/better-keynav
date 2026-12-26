@@ -1,6 +1,8 @@
 package com.dpadwarrior.betterkeynav.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -59,6 +61,11 @@ class AccessibilityScreenNode(val node: AccessibilityNodeInfo) : ScreenNode {
 
     override fun focus() = node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
     override fun click() = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+
+    override fun dismiss() =
+        node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_DISMISS } &&
+            node.performAction(AccessibilityNodeInfo.ACTION_DISMISS)
+
     override fun scroll(action: ScrollAction) = node.performAction(action.accessibilityActionId())
     override fun toScrollNode() = node.toScrollNode()
 
@@ -137,6 +144,94 @@ class ServiceKeyScreen(
         ?.let(::AccessibilityScreenNode)
 
     override fun performGlobalAction(action: Int) = service.performGlobalAction(action)
+
+    /**
+     * The shade is open when System UI owns a TYPE_SYSTEM window at least half the display tall.
+     * A heads-up popup or the status bar is a short window, and an accessibility window's bounds
+     * are its touchable area, so a collapsed shade window that is only showing a heads-up is
+     * short too. Needs flagRetrieveInteractiveWindows.
+     */
+    override fun isShadeOpen(): Boolean {
+        val windowList = service.windows
+        val open = windowList.any(::isShadeWindow)
+        windowList.forEach { it.recycle() }
+        return open
+    }
+
+    private fun isShadeWindow(window: AccessibilityWindowInfo): Boolean {
+        if (window.type != AccessibilityWindowInfo.TYPE_SYSTEM) return false
+        val bounds = Rect().also(window::getBoundsInScreen)
+        if (bounds.height() * 2 < service.resources.displayMetrics.heightPixels) return false
+        val root = window.root ?: return false
+        val isSystemUi = root.packageName == KeyPipeline.SYSTEM_UI_PACKAGE
+        @Suppress("DEPRECATION")
+        root.recycle()
+        return isSystemUi
+    }
+
+    override fun closeShade(): Boolean = service.performGlobalAction(
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE
+        } else {
+            AccessibilityService.GLOBAL_ACTION_BACK
+        }
+    )
+
+    /**
+     * The notification row inside a System UI TYPE_SYSTEM window while the shade is closed. The
+     * status bar window has no row, so a row is what tells a heads-up popup from it. A row is a
+     * node with System UI's notification row view id, or one that offers ACTION_DISMISS.
+     */
+    override fun headsUp(): ScreenNode? {
+        val windowList = service.windows
+        try {
+            if (windowList.any(::isShadeWindow)) return null
+            for (window in windowList) {
+                if (window.type != AccessibilityWindowInfo.TYPE_SYSTEM) continue
+                val root = window.root ?: continue
+                if (root.packageName != KeyPipeline.SYSTEM_UI_PACKAGE) continue
+                findNotificationRow(root, budget = intArrayOf(MAX_HEADS_UP_NODES))?.let {
+                    return AccessibilityScreenNode(it)
+                }
+            }
+            return null
+        } finally {
+            windowList.forEach { it.recycle() }
+        }
+    }
+
+    // Outermost first, so a row is found before anything inside it.
+    private fun findNotificationRow(node: AccessibilityNodeInfo, budget: IntArray): AccessibilityNodeInfo? {
+        if (budget[0]-- <= 0) return null
+        if (node.isVisibleToUser &&
+            (node.viewIdResourceName == NOTIFICATION_ROW_ID ||
+                node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_DISMISS })
+        ) return node
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            findNotificationRow(child, budget)?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * Swipes up across the row, which on stock Android hides a heads-up popup and keeps the
+     * notification in the shade. There's no public API for it. Needs canPerformGestures.
+     */
+    override fun hideHeadsUp(headsUp: ScreenNode): Boolean {
+        val bounds = headsUp.boundsInScreen()
+        if (bounds.right <= bounds.left || bounds.bottom <= bounds.top) return false
+        val height = bounds.bottom - bounds.top
+        val startY = (bounds.bottom - height / 4).toFloat()
+        val path = Path().apply {
+            moveTo((bounds.left + bounds.right) / 2f, startY)
+            lineTo((bounds.left + bounds.right) / 2f, maxOf(0f, startY - height))
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, SWIPE_DURATION_MS))
+            .build()
+        return service.dispatchGesture(gesture, null, null)
+    }
 
     private val gestures by lazy { GestureDispatcher(service, showGestureCue) }
     private val handler = Handler(Looper.getMainLooper())
@@ -298,6 +393,9 @@ class ServiceKeyScreen(
 
     private companion object {
         const val RESTORE_FOCUS_DELAY_MS = 150L
+        const val NOTIFICATION_ROW_ID = "com.android.systemui:id/expandableNotificationRow"
+        const val MAX_HEADS_UP_NODES = 300
+        const val SWIPE_DURATION_MS = 350L
     }
 }
 

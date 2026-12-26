@@ -10,7 +10,11 @@ object KeyConflicts {
 
     private val LONG_PRESS_TARGETS = listOf(KeyBindingTarget.TOUCH_LOCK, KeyBindingTarget.SWIPE_MODE)
 
-    private val MODIFIER_TARGETS = listOf(KeyBindingTarget.CLICK_MODIFIER, KeyBindingTarget.SWIPE_MODIFIER)
+    private val MODIFIER_TARGETS = listOf(
+        KeyBindingTarget.CLICK_MODIFIER,
+        KeyBindingTarget.SWIPE_MODIFIER,
+        KeyBindingTarget.CLEAR_MODIFIER
+    )
 
     private val SWIPE_KEY_TARGETS = listOf(
         KeyBindingTarget.SWIPE_UP,
@@ -47,9 +51,9 @@ object KeyConflicts {
      * (KeyPipeline.replayShortPress), so e.g. Quick Jump and Touch lock on the same key both
      * work. They do clash with each other, as both claim the long press.
      *
-     * The click modifier and the swipe modifier may share a key: the click modifier only acts
-     * during Quick Jump, and gesture handling never runs during Quick Jump. Either clashes with
-     * any other binding.
+     * The click, swipe and clear notification modifiers may share a key: the click modifier only
+     * acts during Quick Jump, which returns before heads-up handling and gesture handling. Any of
+     * them clashes with any other binding.
      */
     fun ownersOf(
         keyCode: Int,

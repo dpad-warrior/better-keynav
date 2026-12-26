@@ -368,5 +368,6 @@ val KeyBindingTarget.stop: FocusStop
         KeyBindingTarget.DPAD_RIGHT -> FocusStop.DPAD_RIGHT
         KeyBindingTarget.DPAD_SELECT -> FocusStop.DPAD_SELECT
         KeyBindingTarget.OPEN_NOTIFICATIONS -> FocusStop.OPEN_NOTIFICATIONS
-        KeyBindingTarget.OPEN_QUICK_SETTINGS -> FocusStop.OPEN_QUICK_SETTINGS
+        KeyBindingTarget.DISMISS_HEADS_UP -> FocusStop.DISMISS_HEADS_UP
+        KeyBindingTarget.CLEAR_MODIFIER -> FocusStop.CLEAR_MODIFIER
     }

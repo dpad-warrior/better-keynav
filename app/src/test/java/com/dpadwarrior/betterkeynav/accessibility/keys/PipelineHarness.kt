@@ -1,5 +1,6 @@
 package com.dpadwarrior.betterkeynav.accessibility.keys
 
+import android.accessibilityservice.AccessibilityService
 import android.view.KeyEvent
 import com.dpadwarrior.betterkeynav.accessibility.HintOverlay
 import com.dpadwarrior.betterkeynav.accessibility.InputModeBanner
@@ -66,6 +67,8 @@ class FakeNode(
 
     var focused = false
     var clicks = 0
+    var dismissals = 0
+    var dismissible = false
     val scrolls = mutableListOf<ScrollAction>()
 
     init {
@@ -94,6 +97,12 @@ class FakeNode(
 
     override fun click(): Boolean {
         clicks++
+        return true
+    }
+
+    override fun dismiss(): Boolean {
+        if (!dismissible) return false
+        dismissals++
         return true
     }
 
@@ -131,6 +140,12 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
     var imeVisible = false
     val overrides = mutableMapOf<ElementType, FakeNode>()
     val globalActions = mutableListOf<Int>()
+    var globalActionsSucceed = true
+    var closeShadeSucceeds = true
+    var shadeOpen = false
+    var headsUp: FakeNode? = null
+    val hiddenHeadsUps = mutableListOf<ScreenNode>()
+    var shadeClosings = 0
 
     override fun activeRoot() = root
     override fun isImeVisible() = imeVisible
@@ -215,8 +230,31 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
         gestureEnds++
     }
 
+    // Like System UI: the shade opens for either action, and a heads-up gives way to it.
     override fun performGlobalAction(action: Int): Boolean {
         globalActions += action
+        if (!globalActionsSucceed) return false
+        if (action == AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS ||
+            action == AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+        ) {
+            shadeOpen = true
+        }
+        return true
+    }
+
+    override fun isShadeOpen() = shadeOpen
+
+    override fun closeShade(): Boolean {
+        shadeClosings++
+        if (!closeShadeSucceeds) return false
+        shadeOpen = false
+        return true
+    }
+
+    override fun headsUp() = headsUp.takeIf { !shadeOpen }
+
+    override fun hideHeadsUp(headsUp: ScreenNode): Boolean {
+        hiddenHeadsUps += headsUp
         return true
     }
 }
@@ -233,7 +271,7 @@ object FakeKeyboard : Keyboard {
     override fun charsFor(deviceId: Int): (Int) -> Char? = ::char
 }
 
-private data class FakeKey(
+internal data class FakeKey(
     override val action: Int,
     override val keyCode: Int,
     override val metaState: Int,
@@ -405,6 +443,7 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
 
     fun down(keyCode: Int): Boolean {
         if (keyCode == KeyEvent.KEYCODE_ALT_LEFT) metaState = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+        if (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT) metaState = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
         return pipeline.onKeyEvent(FakeKey(KeyEvent.ACTION_DOWN, keyCode, metaState))
     }
 
@@ -413,7 +452,7 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
         pipeline.onKeyEvent(FakeKey(KeyEvent.ACTION_DOWN, keyCode, metaState, repeatCount = count))
 
     fun up(keyCode: Int): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_ALT_LEFT) metaState = 0
+        if (keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_LEFT) metaState = 0
         return pipeline.onKeyEvent(FakeKey(KeyEvent.ACTION_UP, keyCode, metaState))
     }
 
@@ -443,7 +482,8 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
         settings.jumpToFirstKeyCode = KeyEvent.KEYCODE_Q
         settings.jumpToLastKeyCode = KeyEvent.KEYCODE_P
         settings.openNotificationsKeyCode = KeyEvent.KEYCODE_N
-        settings.openQuickSettingsKeyCode = KeyEvent.KEYCODE_S
+        settings.dismissHeadsUpKeyCode = KeyEvent.KEYCODE_D
+        settings.clearModifierKeyCode = KeyEvent.KEYCODE_SHIFT_LEFT
         settings.swipeTrigger = SwipeTrigger.DEDICATED
         settings.tapKeyCode = KeyEvent.KEYCODE_T
         settings.swipeUpKeyCode = KeyEvent.KEYCODE_W
@@ -464,7 +504,8 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
     val boundKeys = listOf(
         KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_L,
         KeyEvent.KEYCODE_U, KeyEvent.KEYCODE_M, KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_SPACE,
-        KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_N, KeyEvent.KEYCODE_S,
+        KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_N,
+        KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_SHIFT_LEFT,
         KeyEvent.KEYCODE_T, KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_E, KeyEvent.KEYCODE_R,
         KeyEvent.KEYCODE_Y, KeyEvent.KEYCODE_F, KeyEvent.KEYCODE_G, KeyEvent.KEYCODE_H,
         KeyEvent.KEYCODE_B, KeyEvent.KEYCODE_V,

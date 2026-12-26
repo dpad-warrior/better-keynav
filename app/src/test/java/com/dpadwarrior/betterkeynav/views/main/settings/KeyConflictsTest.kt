@@ -140,6 +140,47 @@ class KeyConflictsTest {
     }
 
     @Test
+    fun `the clear modifier conflicts with a key bound elsewhere`() {
+        val bindings = mapOf(
+            KeyBindingTarget.CLEAR_MODIFIER to KeyEvent.KEYCODE_SHIFT_LEFT,
+            KeyBindingTarget.QUICK_JUMP to KeyEvent.KEYCODE_SHIFT_LEFT,
+            KeyBindingTarget.DISMISS_HEADS_UP to KeyEvent.KEYCODE_H
+        )
+        assertEquals(
+            mapOf(
+                KeyBindingTarget.QUICK_JUMP to KeyBindingTarget.CLEAR_MODIFIER,
+                KeyBindingTarget.CLEAR_MODIFIER to KeyBindingTarget.QUICK_JUMP
+            ),
+            KeyConflicts.find(bindings)
+        )
+    }
+
+    @Test
+    fun `the click modifier and the clear modifier may share a key`() {
+        val bindings = mapOf(
+            KeyBindingTarget.CLICK_MODIFIER to KeyEvent.KEYCODE_SHIFT_LEFT,
+            KeyBindingTarget.CLEAR_MODIFIER to KeyEvent.KEYCODE_SHIFT_LEFT
+        )
+        assertEquals(emptyMap<KeyBindingTarget, KeyBindingTarget>(), KeyConflicts.find(bindings))
+        assertEquals(
+            emptyList<KeyBindingTarget>(),
+            KeyConflicts.ownersOf(KeyEvent.KEYCODE_SHIFT_LEFT, bindings, except = KeyBindingTarget.CLEAR_MODIFIER)
+        )
+    }
+
+    @Test
+    fun `the heads-up key conflicts with the clear modifier`() {
+        val bindings = mapOf(
+            KeyBindingTarget.DISMISS_HEADS_UP to KeyEvent.KEYCODE_H,
+            KeyBindingTarget.CLEAR_MODIFIER to KeyEvent.KEYCODE_H
+        )
+        assertEquals(
+            listOf(KeyBindingTarget.CLEAR_MODIFIER),
+            KeyConflicts.ownersOf(KeyEvent.KEYCODE_H, bindings, except = KeyBindingTarget.DISMISS_HEADS_UP)
+        )
+    }
+
+    @Test
     fun `ownersOf skips the action being bound`() {
         val bindings = mapOf(
             KeyBindingTarget.QUICK_JUMP to KeyEvent.KEYCODE_M,

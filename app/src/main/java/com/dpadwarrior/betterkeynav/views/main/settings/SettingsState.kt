@@ -41,7 +41,8 @@ data class SettingsState(
     val dpadRight: Int? = null,
     val dpadSelect: Int? = null,
     val openNotifications: Int? = null,
-    val openQuickSettings: Int? = null,
+    val dismissHeadsUp: Int? = null,
+    val clearModifierKeyCode: Int? = null,
     val shizukuState: ShizukuState = ShizukuState.UNAVAILABLE,
     /** Each action whose key is also bound to another, mapped to that other - see [KeyConflicts]. */
     val conflicts: Map<KeyBindingTarget, KeyBindingTarget> = emptyMap()
@@ -70,7 +71,8 @@ data class SettingsState(
             KeyBindingTarget.DPAD_RIGHT to dpadRight,
             KeyBindingTarget.DPAD_SELECT to dpadSelect,
             KeyBindingTarget.OPEN_NOTIFICATIONS to openNotifications,
-            KeyBindingTarget.OPEN_QUICK_SETTINGS to openQuickSettings
+            KeyBindingTarget.DISMISS_HEADS_UP to dismissHeadsUp,
+            KeyBindingTarget.CLEAR_MODIFIER to clearModifierKeyCode
         )
 
     /**

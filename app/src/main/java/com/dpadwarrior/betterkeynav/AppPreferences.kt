@@ -1,6 +1,7 @@
 package com.dpadwarrior.betterkeynav
 
 import android.content.Context
+import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -16,7 +17,23 @@ import com.dpadwarrior.betterkeynav.accessibility.SwipeTrigger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "app_prefs")
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "app_prefs",
+    produceMigrations = { listOf(RemoveOpenQuickSettingsBinding) },
+)
+
+// Deletes the stored binding of the removed "Open quick settings" key, which would otherwise stay orphaned.
+internal object RemoveOpenQuickSettingsBinding : DataMigration<Preferences> {
+    private val OPEN_QUICK_SETTINGS_KEY_CODE = intPreferencesKey("open_quick_settings_key_code")
+
+    override suspend fun shouldMigrate(currentData: Preferences): Boolean =
+        OPEN_QUICK_SETTINGS_KEY_CODE in currentData
+
+    override suspend fun migrate(currentData: Preferences): Preferences =
+        currentData.toMutablePreferences().apply { remove(OPEN_QUICK_SETTINGS_KEY_CODE) }.toPreferences()
+
+    override suspend fun cleanUp() = Unit
+}
 
 class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
@@ -58,7 +75,8 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
     private val DPAD_RIGHT_KEY_CODE = intPreferencesKey("dpad_right_key_code")
     private val DPAD_SELECT_KEY_CODE = intPreferencesKey("dpad_select_key_code")
     private val OPEN_NOTIFICATIONS_KEY_CODE = intPreferencesKey("open_notifications_key_code")
-    private val OPEN_QUICK_SETTINGS_KEY_CODE = intPreferencesKey("open_quick_settings_key_code")
+    private val DISMISS_HEADS_UP_KEY_CODE = intPreferencesKey("dismiss_heads_up_key_code")
+    private val CLEAR_MODIFIER_KEY_CODE = intPreferencesKey("clear_modifier_key_code")
 
     private val NO_BINDING = -1
 
@@ -187,8 +205,11 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
     val openNotificationsKeyCode: Flow<Int?> =
         dataStore.data.map { prefs -> prefs[OPEN_NOTIFICATIONS_KEY_CODE]?.takeIf { it != NO_BINDING } }
 
-    val openQuickSettingsKeyCode: Flow<Int?> =
-        dataStore.data.map { prefs -> prefs[OPEN_QUICK_SETTINGS_KEY_CODE]?.takeIf { it != NO_BINDING } }
+    val dismissHeadsUpKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[DISMISS_HEADS_UP_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    val clearModifierKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[CLEAR_MODIFIER_KEY_CODE]?.takeIf { it != NO_BINDING } }
 
     suspend fun setAppEnabled(enabled: Boolean) {
         dataStore.edit { prefs -> prefs[APP_ENABLED] = enabled }
@@ -326,7 +347,11 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { prefs -> prefs[OPEN_NOTIFICATIONS_KEY_CODE] = keyCode ?: NO_BINDING }
     }
 
-    suspend fun setOpenQuickSettingsKeyCode(keyCode: Int?) {
-        dataStore.edit { prefs -> prefs[OPEN_QUICK_SETTINGS_KEY_CODE] = keyCode ?: NO_BINDING }
+    suspend fun setDismissHeadsUpKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[DISMISS_HEADS_UP_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setClearModifierKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[CLEAR_MODIFIER_KEY_CODE] = keyCode ?: NO_BINDING }
     }
 }

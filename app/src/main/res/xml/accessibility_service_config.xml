@@ -9,9 +9,9 @@
     android:accessibilityEventTypes="typeAllMask"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
     android:notificationTimeout="100"
     android:canRequestFilterKeyEvents="true"
-    android:canPerformGestures="true"
     android:isAccessibilityTool="true"
     android:accessibilityFlags="flagReportViewIds|flagRequestFilterKeyEvents|flagIncludeNotImportantViews|flagRetrieveInteractiveWindows"
     tools:targetApi="31" />

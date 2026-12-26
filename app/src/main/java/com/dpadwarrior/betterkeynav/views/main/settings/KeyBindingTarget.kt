@@ -23,8 +23,9 @@ enum class KeyBindingTarget(val label: String) {
     DPAD_LEFT("D-pad Left"),
     DPAD_RIGHT("D-pad Right"),
     DPAD_SELECT("D-pad Select"),
-    OPEN_NOTIFICATIONS("Open notifications"),
-    OPEN_QUICK_SETTINGS("Open quick settings")
+    OPEN_NOTIFICATIONS("Notification shade"),
+    DISMISS_HEADS_UP("Hide popup notification"),
+    CLEAR_MODIFIER("Clear notification modifier")
 }
 
 /** The features that can be scoped to some apps on an app filter screen. */
