@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
+import com.dpadwarrior.betterkeynav.accessibility.SwipeMode
+import com.dpadwarrior.betterkeynav.accessibility.SwipeTrigger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -22,6 +24,7 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     private val APP_ENABLED = booleanPreferencesKey("app_enabled")
     private val FOCUS_HIGHLIGHT_ENABLED = booleanPreferencesKey("focus_highlight_enabled")
+    private val SHOW_GESTURE_CUE = booleanPreferencesKey("show_gesture_cue")
     private val FOCUS_HIGHLIGHT_APP_FILTER_MODE = stringPreferencesKey("focus_highlight_app_filter_mode")
     private val FOCUS_HIGHLIGHT_APP_LIST = stringSetPreferencesKey("focus_highlight_app_list")
     private val DPAD_MODE_ENABLED = booleanPreferencesKey("dpad_mode_enabled")
@@ -36,6 +39,19 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
     private val TOUCH_LOCK_KEY_CODE = intPreferencesKey("touch_lock_key_code")
     private val TOUCH_LOCK_APP_FILTER_MODE = stringPreferencesKey("touch_lock_app_filter_mode")
     private val TOUCH_LOCK_APP_LIST = stringSetPreferencesKey("touch_lock_app_list")
+    private val SWIPE_MODE = stringPreferencesKey("swipe_mode")
+    private val SWIPE_TRIGGER = stringPreferencesKey("swipe_trigger")
+    private val SWIPE_MODE_KEY_CODE = intPreferencesKey("swipe_mode_key_code")
+    private val SWIPE_MODIFIER_KEY_CODE = intPreferencesKey("swipe_modifier_key_code")
+    private val TAP_KEY_CODE = intPreferencesKey("tap_key_code")
+    private val SWIPE_UP_KEY_CODE = intPreferencesKey("swipe_up_key_code")
+    private val SWIPE_DOWN_KEY_CODE = intPreferencesKey("swipe_down_key_code")
+    private val SWIPE_LEFT_KEY_CODE = intPreferencesKey("swipe_left_key_code")
+    private val SWIPE_RIGHT_KEY_CODE = intPreferencesKey("swipe_right_key_code")
+    private val PINCH_OUT_KEY_CODE = intPreferencesKey("pinch_out_key_code")
+    private val PINCH_IN_KEY_CODE = intPreferencesKey("pinch_in_key_code")
+    private val ROTATE_CW_KEY_CODE = intPreferencesKey("rotate_cw_key_code")
+    private val ROTATE_CCW_KEY_CODE = intPreferencesKey("rotate_ccw_key_code")
     private val DPAD_UP_KEY_CODE = intPreferencesKey("dpad_up_key_code")
     private val DPAD_DOWN_KEY_CODE = intPreferencesKey("dpad_down_key_code")
     private val DPAD_LEFT_KEY_CODE = intPreferencesKey("dpad_left_key_code")
@@ -96,6 +112,54 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     val touchLockKeyCode: Flow<Int?> =
         dataStore.data.map { prefs -> prefs[TOUCH_LOCK_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    val swipeMode: Flow<SwipeMode> =
+        dataStore.data.map { prefs ->
+            prefs[SWIPE_MODE]?.let { stored -> SwipeMode.entries.firstOrNull { it.name == stored } }
+                ?: SwipeMode.HOLD
+        }
+
+    val showGestureCue: Flow<Boolean> =
+        dataStore.data.map { prefs -> prefs[SHOW_GESTURE_CUE] ?: true }
+
+    val swipeTrigger: Flow<SwipeTrigger> =
+        dataStore.data.map { prefs ->
+            prefs[SWIPE_TRIGGER]?.let { stored -> SwipeTrigger.entries.firstOrNull { it.name == stored } }
+                ?: SwipeTrigger.DEDICATED
+        }
+
+    val swipeModeKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[SWIPE_MODE_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    val swipeModifierKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[SWIPE_MODIFIER_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    val tapKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[TAP_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    val swipeUpKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[SWIPE_UP_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    val swipeDownKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[SWIPE_DOWN_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    val swipeLeftKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[SWIPE_LEFT_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    val swipeRightKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[SWIPE_RIGHT_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    val pinchOutKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[PINCH_OUT_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    val pinchInKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[PINCH_IN_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    val rotateCwKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[ROTATE_CW_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    val rotateCcwKeyCode: Flow<Int?> =
+        dataStore.data.map { prefs -> prefs[ROTATE_CCW_KEY_CODE]?.takeIf { it != NO_BINDING } }
 
     val touchLockAppFilterMode: Flow<AppFilterMode> =
         dataStore.data.map { prefs ->
@@ -180,6 +244,62 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setTouchLockKeyCode(keyCode: Int?) {
         dataStore.edit { prefs -> prefs[TOUCH_LOCK_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setSwipeMode(mode: SwipeMode) {
+        dataStore.edit { prefs -> prefs[SWIPE_MODE] = mode.name }
+    }
+
+    suspend fun setShowGestureCue(show: Boolean) {
+        dataStore.edit { prefs -> prefs[SHOW_GESTURE_CUE] = show }
+    }
+
+    suspend fun setSwipeTrigger(trigger: SwipeTrigger) {
+        dataStore.edit { prefs -> prefs[SWIPE_TRIGGER] = trigger.name }
+    }
+
+    suspend fun setSwipeModeKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[SWIPE_MODE_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setSwipeModifierKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[SWIPE_MODIFIER_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setTapKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[TAP_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setSwipeUpKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[SWIPE_UP_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setSwipeDownKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[SWIPE_DOWN_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setSwipeLeftKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[SWIPE_LEFT_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setSwipeRightKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[SWIPE_RIGHT_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setPinchOutKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[PINCH_OUT_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setPinchInKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[PINCH_IN_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setRotateCwKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[ROTATE_CW_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setRotateCcwKeyCode(keyCode: Int?) {
+        dataStore.edit { prefs -> prefs[ROTATE_CCW_KEY_CODE] = keyCode ?: NO_BINDING }
     }
 
     suspend fun setTouchLockAppFilterMode(mode: AppFilterMode) {

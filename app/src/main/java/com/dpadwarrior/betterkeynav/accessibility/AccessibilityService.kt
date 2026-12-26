@@ -37,13 +37,14 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val settings = MutableKeySettings(capturingKey = { isCapturingKey })
     private val focusHighlightEnabled = AtomicBoolean(false)
+    private val showGestureCue = AtomicBoolean(true)
     private val focusHighlightAppFilterMode = AtomicReference(AppFilterMode.ALL_EXCEPT_SELECTED)
     private val focusHighlightAppList = AtomicReference<Set<String>>(emptySet())
     private val focusHighlightOverlay by lazy { FocusHighlightOverlay(this) }
 
     private val pipeline by lazy {
         KeyPipeline(
-            screen = ServiceKeyScreen(this),
+            screen = ServiceKeyScreen(this, showGestureCue::get),
             settings = settings,
             keyboard = AndroidKeyboard,
             injector = (application as BetterKeyNav).shizukuKeyInjector,
@@ -52,6 +53,13 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
             statusToast = ServiceStatusToast(this),
             touchBlocker = ServiceTouchBlocker(this),
             longPressTimer = MainLooperLongPressTimer(),
+            settingsWriter = object : SettingsWriter {
+                override fun setSwipeMode(mode: SwipeMode) {
+                    // Set now so the next press uses it, before the prefs round trip.
+                    settings.swipeMode = mode
+                    serviceScope.launch { (application as BetterKeyNav).preferences.setSwipeMode(mode) }
+                }
+            },
         )
     }
 
@@ -199,6 +207,28 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
             settings.touchLockKeyCode = keyCode
             if (changed) pipeline.onTouchLockKeyRebound()
         } }
+        serviceScope.launch { prefs.swipeMode.collect { settings.swipeMode = it } }
+        serviceScope.launch { prefs.showGestureCue.collect { showGestureCue.set(it) } }
+        serviceScope.launch { prefs.swipeTrigger.collect { settings.swipeTrigger = it } }
+        serviceScope.launch { prefs.swipeModeKeyCode.collect { keyCode ->
+            val changed = keyCode != settings.swipeModeKeyCode
+            settings.swipeModeKeyCode = keyCode
+            if (changed) pipeline.onSwipeModeKeyRebound()
+        } }
+        serviceScope.launch { prefs.swipeModifierKeyCode.collect { keyCode ->
+            val changed = keyCode != settings.swipeModifierKeyCode
+            settings.swipeModifierKeyCode = keyCode
+            if (changed) pipeline.onSwipeModifierRebound()
+        } }
+        serviceScope.launch { prefs.tapKeyCode.collect { settings.tapKeyCode = it } }
+        serviceScope.launch { prefs.swipeUpKeyCode.collect { settings.swipeUpKeyCode = it } }
+        serviceScope.launch { prefs.swipeDownKeyCode.collect { settings.swipeDownKeyCode = it } }
+        serviceScope.launch { prefs.swipeLeftKeyCode.collect { settings.swipeLeftKeyCode = it } }
+        serviceScope.launch { prefs.swipeRightKeyCode.collect { settings.swipeRightKeyCode = it } }
+        serviceScope.launch { prefs.pinchOutKeyCode.collect { settings.pinchOutKeyCode = it } }
+        serviceScope.launch { prefs.pinchInKeyCode.collect { settings.pinchInKeyCode = it } }
+        serviceScope.launch { prefs.rotateCwKeyCode.collect { settings.rotateCwKeyCode = it } }
+        serviceScope.launch { prefs.rotateCcwKeyCode.collect { settings.rotateCcwKeyCode = it } }
         serviceScope.launch { prefs.dpadUpKeyCode.collect { settings.dpadUpKeyCode = it } }
         serviceScope.launch { prefs.dpadDownKeyCode.collect { settings.dpadDownKeyCode = it } }
         serviceScope.launch { prefs.dpadLeftKeyCode.collect { settings.dpadLeftKeyCode = it } }

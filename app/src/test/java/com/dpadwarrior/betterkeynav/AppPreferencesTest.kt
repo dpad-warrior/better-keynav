@@ -68,4 +68,13 @@ class AppPreferencesTest {
         assertNull(preferences.dismissHeadsUpKeyCode.first())
         assertNull(preferences.clearModifierKeyCode.first())
     }
+
+    @Test
+    fun `the touch dots show until switched off`() = runBlocking {
+        assertEquals(true, preferences.showGestureCue.first())
+
+        preferences.setShowGestureCue(false)
+
+        assertEquals(false, preferences.showGestureCue.first())
+    }
 }

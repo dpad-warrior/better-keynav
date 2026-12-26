@@ -1,6 +1,8 @@
 package com.dpadwarrior.betterkeynav.accessibility.keys
 
 import android.view.KeyEvent
+import com.dpadwarrior.betterkeynav.accessibility.SwipeDirection
+import com.dpadwarrior.betterkeynav.accessibility.SwipeTrigger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,6 +17,25 @@ class LockscreenSafetyTest {
         val h = Harness(window(passwordField(), button(1), packageName = SYSTEM_UI)).bindEverything()
 
         h.assertEverythingPassesThrough()
+    }
+
+    @Test
+    fun `while a System UI text field is focused, the swipe modifier with a D-pad key starts no swipe`() {
+        val h = Harness(window(passwordField(), button(1), packageName = SYSTEM_UI)).bindEverything()
+        h.settings.swipeTrigger = SwipeTrigger.MODIFIER
+        h.settings.swipeModifierKeyCode = KeyEvent.KEYCODE_Z
+
+        assertEquals(PASSED, h.press(KeyEvent.KEYCODE_Z))
+        assertFalse(h.down(KeyEvent.KEYCODE_Z))
+        for (key in listOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT
+        )) assertEquals("key $key", PASSED, h.press(key))
+        h.up(KeyEvent.KEYCODE_Z)
+
+        assertEquals(emptyList<SwipeDirection>(), h.screen.swipes)
+        assertFalse(h.screen.gestureHeld)
+        assertEquals(emptyList<Injected>(), h.shizuku.injected)
     }
 
     @Test
