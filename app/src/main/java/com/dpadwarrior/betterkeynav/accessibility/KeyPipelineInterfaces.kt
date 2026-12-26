@@ -42,6 +42,9 @@ interface ScreenNode {
     fun findInputFocus(): ScreenNode?
     fun focus(): Boolean
     fun click(): Boolean
+
+    /** Clears the notification this node is the row of. False if it doesn't offer that. */
+    fun dismiss(): Boolean
     fun scroll(action: ScrollAction): Boolean
     fun toScrollNode(): ScrollNode
     fun recycle()
@@ -60,6 +63,24 @@ interface KeyScreen {
     fun elementOverride(elementType: AppAccessibilityConfig.ElementType, root: ScreenNode): ScreenNode?
 
     fun performGlobalAction(action: Int): Boolean
+
+    /**
+     * Whether the notification shade (notifications or quick settings) is open: System UI owns a
+     * large window. Not a heads-up popup or the status bar.
+     */
+    fun isShadeOpen(): Boolean
+
+    /** Closes the shade: the dismiss-shade global action where it exists, else Back. */
+    fun closeShade(): Boolean
+
+    /**
+     * The notification row of the heads-up popup on screen, or null when none is showing or the
+     * shade is open.
+     */
+    fun headsUp(): ScreenNode?
+
+    /** Hides the heads-up popup but keeps its notification in the shade. */
+    fun hideHeadsUp(headsUp: ScreenNode): Boolean
 }
 
 /** Facts about the hardware keyboard. */
@@ -133,6 +154,8 @@ interface KeySettings {
     val dpadSelectKeyCode: Int?
     val openNotificationsKeyCode: Int?
     val openQuickSettingsKeyCode: Int?
+    val dismissHeadsUpKeyCode: Int?
+    val clearModifierKeyCode: Int?
 }
 
 /** [KeySettings] the service fills in as preferences arrive. Starts with the defaults. */
@@ -157,4 +180,6 @@ class MutableKeySettings(private val capturingKey: () -> Boolean = { false }) : 
     @Volatile override var dpadSelectKeyCode: Int? = null
     @Volatile override var openNotificationsKeyCode: Int? = null
     @Volatile override var openQuickSettingsKeyCode: Int? = null
+    @Volatile override var dismissHeadsUpKeyCode: Int? = null
+    @Volatile override var clearModifierKeyCode: Int? = null
 }

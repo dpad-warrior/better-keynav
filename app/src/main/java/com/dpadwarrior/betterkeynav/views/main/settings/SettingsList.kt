@@ -162,8 +162,8 @@ fun SettingsList(
                     target = KeyBindingTarget.OPEN_NOTIFICATIONS,
                     state = state,
                     stops = stops,
-                    title = "Open notifications",
-                    description = "Pulls down the notification shade from anywhere",
+                    title = "Notification shade",
+                    description = "Notifications, then quick settings, then closed",
                     onEdit = onEdit,
                     dimmed = dimmed
                 )
@@ -177,6 +177,32 @@ fun SettingsList(
                     description = "Opens quick settings from anywhere",
                     onEdit = onEdit,
                     dimmed = dimmed
+                )
+            }
+            row {
+                KeyBindingRow(
+                    target = KeyBindingTarget.DISMISS_HEADS_UP,
+                    state = state,
+                    stops = stops,
+                    title = "Hide popup notification",
+                    description = "Hides the popup notification and keeps it in the shade",
+                    onEdit = onEdit,
+                    dimmed = dimmed
+                )
+            }
+            row {
+                KeyBindingRow(
+                    target = KeyBindingTarget.CLEAR_MODIFIER,
+                    state = state,
+                    stops = stops,
+                    title = "Clear notification modifier",
+                    description = if (state.dismissHeadsUp == null) {
+                        "Set Hide popup notification first"
+                    } else {
+                        "Hold with Hide popup notification to clear the notification. Shift works best"
+                    },
+                    onEdit = onEdit,
+                    dimmed = dimmed || state.dismissHeadsUp == null
                 )
             }
         }

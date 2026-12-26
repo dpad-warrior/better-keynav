@@ -30,8 +30,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private val globalActionKeyCodes = combine(
         prefs.openNotificationsKeyCode,
-        prefs.openQuickSettingsKeyCode
-    ) { notifications, quickSettings -> GlobalActionKeyCodes(notifications, quickSettings) }
+        prefs.openQuickSettingsKeyCode,
+        prefs.dismissHeadsUpKeyCode,
+        prefs.clearModifierKeyCode
+    ) { notifications, quickSettings, dismissHeadsUp, clearModifier ->
+        GlobalActionKeyCodes(notifications, quickSettings, dismissHeadsUp, clearModifier)
+    }
 
     val uiState = combine(
         prefs.isAppEnabled,
@@ -72,7 +76,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }.combine(globalActionKeyCodes) { state, codes ->
         state.copy(
             openNotifications = codes.openNotifications,
-            openQuickSettings = codes.openQuickSettings
+            openQuickSettings = codes.openQuickSettings,
+            dismissHeadsUp = codes.dismissHeadsUp,
+            clearModifierKeyCode = codes.clearModifier
         )
     }.combine(shizukuKeyInjector.state) { state, shizukuState ->
         state.copy(shizukuState = shizukuState)
@@ -147,6 +153,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             KeyBindingTarget.DPAD_SELECT -> prefs.setDpadSelectKeyCode(keyCode)
             KeyBindingTarget.OPEN_NOTIFICATIONS -> prefs.setOpenNotificationsKeyCode(keyCode)
             KeyBindingTarget.OPEN_QUICK_SETTINGS -> prefs.setOpenQuickSettingsKeyCode(keyCode)
+            KeyBindingTarget.DISMISS_HEADS_UP -> prefs.setDismissHeadsUpKeyCode(keyCode)
+            KeyBindingTarget.CLEAR_MODIFIER -> prefs.setClearModifierKeyCode(keyCode)
         }
     }
 
@@ -172,7 +180,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
 private data class GlobalActionKeyCodes(
     val openNotifications: Int?,
-    val openQuickSettings: Int?
+    val openQuickSettings: Int?,
+    val dismissHeadsUp: Int?,
+    val clearModifier: Int?
 )
 
 private data class DpadKeyCodes(

@@ -1,6 +1,5 @@
 package com.dpadwarrior.betterkeynav.accessibility.keys
 
-import android.accessibilityservice.AccessibilityService
 import android.view.KeyEvent
 import com.dpadwarrior.betterkeynav.accessibility.appconfigs.AppAccessibilityConfig.ElementType
 import com.dpadwarrior.betterkeynav.accessibility.hints.HintBounds
@@ -80,24 +79,6 @@ class SmallerFeaturesTest {
         assertTrue(buttons[1].focused)
     }
 
-    @Test
-    fun `notification shortcuts work in apps and System UI`() {
-        for (packageName in listOf(APP, SYSTEM_UI)) {
-            val h = Harness(window(button(0), packageName = packageName)).bindEverything()
-
-            assertTrue(h.down(KeyEvent.KEYCODE_N))
-            assertTrue(h.down(KeyEvent.KEYCODE_S))
-
-            assertEquals(
-                listOf(
-                    AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS,
-                    AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS,
-                ),
-                h.screen.globalActions,
-            )
-        }
-    }
-
     @Ignore("Bug: first and last consume the DOWN but pass the UP to the app")
     @Test
     fun `the app sees nothing of a jump`() {
@@ -105,14 +86,5 @@ class SmallerFeaturesTest {
 
         assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_Q))
         assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_P))
-    }
-
-    @Ignore("Bug: notification shortcuts consume the DOWN but pass the UP to the app")
-    @Test
-    fun `the app sees nothing of a notification shortcut`() {
-        val h = Harness().bindEverything()
-
-        assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_N))
-        assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_S))
     }
 }

@@ -35,7 +35,7 @@ BetterKeyNav runs as an Accessibility Service to enable the following navigation
 - ✢ **D-pad remapping** *(needs Shizuku, see below)*: turn QWERTY keys into D-pad Up/Down/Left/Right/Select, for QWERTY phones like Titan series that don't have a real D-pad.
 - 🚫 **Touch lock**: long-press a key to block/unblock the touchscreen, turning your device closer to a traditional dumbphone.
 - ⌨️ **Input mode**: While you're typing in a text field, BetterKeyNav gets out of the way so keys type normally. Press Select/Enter on a field to start typing in it, and press Back (or move off the field) to go back to navigating.
-- **And more!**: Key shortcuts for pulling down notification panel/quick settings, forced focus highlights (some phones like Titan Pocket hide the normal focus ring :( ), with more features coming soon!
+- **And more!**: Key shortcuts for the notification shade (one key cycles notifications, quick settings, closed), hiding a popup notification, or clearing it with the clear notification modifier held, forced focus highlights (some phones like Titan Pocket hide the normal focus ring :( ), with more features coming soon!
 
 ## Devices
 

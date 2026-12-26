@@ -206,6 +206,12 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
         serviceScope.launch { prefs.dpadSelectKeyCode.collect { settings.dpadSelectKeyCode = it } }
         serviceScope.launch { prefs.openNotificationsKeyCode.collect { settings.openNotificationsKeyCode = it } }
         serviceScope.launch { prefs.openQuickSettingsKeyCode.collect { settings.openQuickSettingsKeyCode = it } }
+        serviceScope.launch { prefs.dismissHeadsUpKeyCode.collect { settings.dismissHeadsUpKeyCode = it } }
+        serviceScope.launch { prefs.clearModifierKeyCode.collect { keyCode ->
+            val changed = keyCode != settings.clearModifierKeyCode
+            settings.clearModifierKeyCode = keyCode
+            if (changed) pipeline.onClearModifierRebound()
+        } }
     }
 
     override fun onDestroy() {

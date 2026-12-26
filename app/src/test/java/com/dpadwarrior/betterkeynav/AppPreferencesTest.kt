@@ -52,4 +52,20 @@ class AppPreferencesTest {
         preferences.setQuickJumpKeyCode(null)
         assertNull(preferences.quickJumpKeyCode.first())
     }
+
+    @Test
+    fun `the heads-up key and the clear modifier start unbound, and can be set and cleared`() = runBlocking {
+        assertNull(preferences.dismissHeadsUpKeyCode.first())
+        assertNull(preferences.clearModifierKeyCode.first())
+
+        preferences.setDismissHeadsUpKeyCode(36)
+        preferences.setClearModifierKeyCode(59)
+        assertEquals(36, preferences.dismissHeadsUpKeyCode.first())
+        assertEquals(59, preferences.clearModifierKeyCode.first())
+
+        preferences.setDismissHeadsUpKeyCode(null)
+        preferences.setClearModifierKeyCode(null)
+        assertNull(preferences.dismissHeadsUpKeyCode.first())
+        assertNull(preferences.clearModifierKeyCode.first())
+    }
 }

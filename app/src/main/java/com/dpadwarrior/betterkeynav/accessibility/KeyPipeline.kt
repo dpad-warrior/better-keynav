@@ -120,6 +120,20 @@ class KeyPipeline(
     // reached the app before the session started keeps its UP passing through to the app.
     private var clickModifierDownConsumed = false
 
+    // Whether the clear modifier is held, tracked like [clickModifierHeld]. Main thread only.
+    private var clearModifierHeld = false
+
+    // Where the Notification shade key last took the shade, or null when it's closed or was
+    // opened some other way. Android doesn't say whether the shade shows notifications or quick
+    // settings, so the cycle follows our own last step. Main thread only.
+    private var shadeStep: ShadeStep? = null
+
+    private enum class ShadeStep { NOTIFICATIONS, QUICK_SETTINGS }
+
+    // Shortcut keys (notifications, hide heads-up) whose DOWN was consumed and whose UP hasn't
+    // arrived, so the app never sees an UP without its DOWN.
+    private val shortcutKeysDown = mutableSetOf<Int>()
+
     // Keys whose DOWN Quick Jump consumed (including the one that opened it) and whose UP hasn't
     // arrived. Their UPs are swallowed even if the session has closed by then, so the app never
     // sees half a press - PhoneWindow fires an app's own Back handling on key UP, for example.
@@ -139,6 +153,7 @@ class KeyPipeline(
     /** Returns true if the event was consumed, false if it should go on to the app. */
     fun onKeyEvent(event: KeyInput): Boolean {
         trackClickModifier(event)
+        trackClearModifier(event)
 
         // Pass all keys through when the app is disabled.
         if (!settings.appEnabled) {
@@ -186,6 +201,11 @@ class KeyPipeline(
     fun onClickModifierRebound() {
         clickModifierHeld = false
         clickModifierDownConsumed = false
+    }
+
+    /** A rebind invalidates any held state tracked for the old key. */
+    fun onClearModifierRebound() {
+        clearModifierHeld = false
     }
 
     /** Never leave the screen locked with no key that can unlock it. */
@@ -240,21 +260,34 @@ class KeyPipeline(
      * keys) can't leave click mode stuck on.
      */
     private fun trackClickModifier(event: KeyInput) {
-        val modifier = activeClickModifier()
-        val held = when {
-            modifier == null -> false
-            event.keyCode == modifier -> when (event.action) {
-                KeyEvent.ACTION_DOWN -> true
-                KeyEvent.ACTION_UP -> false
-                else -> clickModifierHeld
-            }
-            ClickModifier.metaMaskFor(modifier) != 0 ->
-                (event.metaState and ClickModifier.metaMaskFor(modifier)) != 0
-            else -> clickModifierHeld
-        }
+        val held = modifierHeldAfter(activeClickModifier(), event, clickModifierHeld)
         if (held == clickModifierHeld) return
         clickModifierHeld = held
         if (quickJumpTargets != null) hintOverlay.updateStatus(quickJumpStatus())
+    }
+
+    /**
+     * Whether a held modifier is still held once [event] has happened. A meta modifier is also
+     * resynced from every other key's meta state; any other key is only known from its own events.
+     */
+    private fun modifierHeldAfter(modifier: Int?, event: KeyInput, wasHeld: Boolean): Boolean = when {
+        modifier == null -> false
+        event.keyCode == modifier -> when (event.action) {
+            KeyEvent.ACTION_DOWN -> true
+            KeyEvent.ACTION_UP -> false
+            else -> wasHeld
+        }
+        ClickModifier.metaMaskFor(modifier) != 0 ->
+            (event.metaState and ClickModifier.metaMaskFor(modifier)) != 0
+        else -> wasHeld
+    }
+
+    /** The clear modifier, or null when unbound. Ignored if it's the same key as the hide key. */
+    private fun activeClearModifier(): Int? =
+        settings.clearModifierKeyCode?.takeIf { it != settings.dismissHeadsUpKeyCode }
+
+    private fun trackClearModifier(event: KeyInput) {
+        clearModifierHeld = modifierHeldAfter(activeClearModifier(), event, clearModifierHeld)
     }
 
     /**
@@ -426,8 +459,11 @@ class KeyPipeline(
             }
         }
 
+        // A new DOWN means an UP still awaited for this key was lost.
+        if (event.action == KeyEvent.ACTION_DOWN) shortcutKeysDown -= event.keyCode
+        if (event.action == KeyEvent.ACTION_UP && shortcutKeysDown.remove(event.keyCode)) return true
+
         if (quickJumpTargets == null) {
-            // A new DOWN means an UP still awaited for this key was lost.
             if (event.action == KeyEvent.ACTION_DOWN) quickJumpKeysDown -= event.keyCode
             if (event.action == KeyEvent.ACTION_UP && quickJumpKeysDown.remove(event.keyCode)) return true
         }
@@ -587,12 +623,36 @@ class KeyPipeline(
 
                 // System-wide actions (notifications, quick settings) - work everywhere,
                 // including from inside System UI itself (e.g. notifications -> quick settings).
+                if (event.keyCode == settings.openNotificationsKeyCode) {
+                    cycleShade()
+                    shortcutKeysDown += event.keyCode
+                    rootNode.recycle()
+                    return true
+                }
                 val globalAction = globalActionFor(event.keyCode)
                 if (globalAction != null) {
                     val performed = screen.performGlobalAction(globalAction)
                     Log.d("BetterKeyNav", "Global action $globalAction performed: $performed")
+                    // Quick settings opened here is a step of the cycle, so the cycle key closes it.
+                    if (globalAction == AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS) {
+                        shadeStep = ShadeStep.QUICK_SETTINGS
+                    }
+                    shortcutKeysDown += event.keyCode
                     rootNode.recycle()
                     return true
+                }
+
+                // Hide the heads-up popup (or, with the clear modifier held, clear its
+                // notification). With no heads-up showing the key goes on to the app.
+                val dismissKey = settings.dismissHeadsUpKeyCode
+                if (dismissKey != null && event.keyCode == dismissKey) {
+                    val headsUp = screen.headsUp()
+                    if (headsUp != null) {
+                        dismissHeadsUp(headsUp)
+                        shortcutKeysDown += event.keyCode
+                        rootNode.recycle()
+                        return true
+                    }
                 }
 
                 // Jump to first focusable element (per-app override, then generic tree-walk).
@@ -646,8 +706,40 @@ class KeyPipeline(
         else -> null
     }
 
+    /**
+     * Closed -> notifications -> quick settings -> closed. A shade that's open but wasn't opened
+     * by this key (the user pulled it down) goes to quick settings, as if it showed notifications.
+     */
+    private fun cycleShade() {
+        val open = screen.isShadeOpen()
+        val step = shadeStep.takeIf { open }
+        shadeStep = when {
+            !open -> {
+                screen.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
+                ShadeStep.NOTIFICATIONS
+            }
+            step == ShadeStep.QUICK_SETTINGS -> {
+                screen.closeShade()
+                null
+            }
+            else -> {
+                screen.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
+                ShadeStep.QUICK_SETTINGS
+            }
+        }
+        Log.d("BetterKeyNav", "Shade open=$open, now $shadeStep")
+    }
+
+    private fun dismissHeadsUp(headsUp: ScreenNode) {
+        if (clearModifierHeld && activeClearModifier() != null) {
+            if (headsUp.dismiss()) return
+            statusToast.show("Can't clear this notification")
+        }
+        val hidden = screen.hideHeadsUp(headsUp)
+        Log.d("BetterKeyNav", "Heads-up hidden: $hidden")
+    }
+
     private fun globalActionFor(keyCode: Int): Int? = when {
-        keyCode == settings.openNotificationsKeyCode -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
         keyCode == settings.openQuickSettingsKeyCode -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
         else -> null
     }

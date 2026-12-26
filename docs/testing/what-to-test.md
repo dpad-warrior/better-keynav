@@ -28,6 +28,7 @@ in behaviour, and the change should say which.
 - **Input Mode:** keys type normally, and there is always a way out.
 - **D-pad remap:** a mapped key never types its letter outside Input Mode.
 - **Touch Lock:** a short press keeps its normal job, and the lock can never get stuck on.
+- **Notification keys:** the Notification shade key cycles closed, notifications, quick settings, closed; the Hide popup notification key goes to the app when no heads-up is showing; none of them leaves the app an UP without its DOWN.
 
 ## Cases to cover for any key-handling change
 
@@ -42,6 +43,7 @@ in behaviour, and the change should say which.
 - The on-screen keyboard opens or closes on its own.
 - The current package is System UI, which gets only some of the bindings.
 - Settings change while a mode is active, such as the Touch Lock key being rebound.
+- The shade is opened or closed by hand between presses of the notifications key.
 
 ## Shizuku injection cases
 

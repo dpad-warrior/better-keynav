@@ -1,5 +1,6 @@
 package com.dpadwarrior.betterkeynav.accessibility.keys
 
+import android.accessibilityservice.AccessibilityService
 import android.view.KeyEvent
 import com.dpadwarrior.betterkeynav.accessibility.HintOverlay
 import com.dpadwarrior.betterkeynav.accessibility.InputModeBanner
@@ -60,6 +61,8 @@ class FakeNode(
 
     var focused = false
     var clicks = 0
+    var dismissals = 0
+    var dismissible = false
     val scrolls = mutableListOf<ScrollAction>()
 
     init {
@@ -88,6 +91,12 @@ class FakeNode(
 
     override fun click(): Boolean {
         clicks++
+        return true
+    }
+
+    override fun dismiss(): Boolean {
+        if (!dismissible) return false
+        dismissals++
         return true
     }
 
@@ -125,6 +134,10 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
     var imeVisible = false
     val overrides = mutableMapOf<ElementType, FakeNode>()
     val globalActions = mutableListOf<Int>()
+    var shadeOpen = false
+    var headsUp: FakeNode? = null
+    val hiddenHeadsUps = mutableListOf<ScreenNode>()
+    var shadeClosings = 0
 
     override fun activeRoot() = root
     override fun isImeVisible() = imeVisible
@@ -134,8 +147,29 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
 
     override fun elementOverride(elementType: ElementType, root: ScreenNode) = overrides[elementType]
 
+    // Like System UI: the shade opens for either action, and a heads-up gives way to it.
     override fun performGlobalAction(action: Int): Boolean {
         globalActions += action
+        if (action == AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS ||
+            action == AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+        ) {
+            shadeOpen = true
+        }
+        return true
+    }
+
+    override fun isShadeOpen() = shadeOpen
+
+    override fun closeShade(): Boolean {
+        shadeClosings++
+        shadeOpen = false
+        return true
+    }
+
+    override fun headsUp() = headsUp.takeIf { !shadeOpen }
+
+    override fun hideHeadsUp(headsUp: ScreenNode): Boolean {
+        hiddenHeadsUps += headsUp
         return true
     }
 }
@@ -317,11 +351,12 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
 
     fun down(keyCode: Int): Boolean {
         if (keyCode == KeyEvent.KEYCODE_ALT_LEFT) metaState = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+        if (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT) metaState = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
         return pipeline.onKeyEvent(FakeKey(KeyEvent.ACTION_DOWN, keyCode, metaState))
     }
 
     fun up(keyCode: Int): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_ALT_LEFT) metaState = 0
+        if (keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_LEFT) metaState = 0
         return pipeline.onKeyEvent(FakeKey(KeyEvent.ACTION_UP, keyCode, metaState))
     }
 
@@ -352,6 +387,8 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
         settings.jumpToLastKeyCode = KeyEvent.KEYCODE_P
         settings.openNotificationsKeyCode = KeyEvent.KEYCODE_N
         settings.openQuickSettingsKeyCode = KeyEvent.KEYCODE_S
+        settings.dismissHeadsUpKeyCode = KeyEvent.KEYCODE_D
+        settings.clearModifierKeyCode = KeyEvent.KEYCODE_SHIFT_LEFT
     }
 
     /** Every key [bindEverything] gives a job, plus the ones with a built-in one. */
@@ -359,7 +396,7 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
         KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_L,
         KeyEvent.KEYCODE_U, KeyEvent.KEYCODE_M, KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_SPACE,
         KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_N, KeyEvent.KEYCODE_S,
-        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_DOWN,
+        KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_DOWN,
     )
 
     /** Every bound key reaches the app, and BetterKeyNav does nothing. */
