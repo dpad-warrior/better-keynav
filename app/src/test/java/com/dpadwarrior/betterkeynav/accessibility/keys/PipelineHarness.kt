@@ -9,6 +9,7 @@ import com.dpadwarrior.betterkeynav.accessibility.KeyInput
 import com.dpadwarrior.betterkeynav.accessibility.KeyPipeline
 import com.dpadwarrior.betterkeynav.accessibility.KeyScreen
 import com.dpadwarrior.betterkeynav.accessibility.Keyboard
+import com.dpadwarrior.betterkeynav.accessibility.DelayTimer
 import com.dpadwarrior.betterkeynav.accessibility.LongPressTimer
 import com.dpadwarrior.betterkeynav.accessibility.MutableKeySettings
 import com.dpadwarrior.betterkeynav.accessibility.PinchDirection
@@ -210,6 +211,13 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
     override fun isGestureActive() = gestureActive
 
     override var onGesturesIdle: () -> Unit = {}
+    override var onGestureCancelled: () -> Unit = {}
+
+    /** The system cancels the running gesture, as when Touch lock was still capturing its touches. */
+    fun systemCancelGesture() {
+        onGestureCancelled()
+        finishGesture()
+    }
 
     /** The gesture's last stroke is done, or it was cancelled. */
     fun finishGesture() {
@@ -427,6 +435,37 @@ class FakeTimer : LongPressTimer {
     }
 }
 
+/** A clock and delayed tasks that only move when the test says so. */
+class FakeDelayTimer : DelayTimer {
+    private class Task(val runnable: Runnable, val dueMs: Long)
+
+    private val pending = mutableListOf<Task>()
+    var nowMs = 0L
+        private set
+
+    override fun postDelayed(task: Runnable, delayMs: Long) {
+        pending += Task(task, nowMs + delayMs)
+    }
+
+    override fun cancel(task: Runnable) {
+        pending.removeAll { it.runnable == task }
+    }
+
+    override fun uptimeMs() = nowMs
+
+    /** Time passes: the tasks that fall due run, in order. */
+    fun advance(ms: Long) {
+        val end = nowMs + ms
+        while (true) {
+            val next = pending.filter { it.dueMs <= end }.minByOrNull { it.dueMs } ?: break
+            pending.remove(next)
+            nowMs = maxOf(nowMs, next.dueMs)
+            next.runnable.run()
+        }
+        nowMs = end
+    }
+}
+
 class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
     var capturingKey = false
     val settings = MutableKeySettings(capturingKey = { capturingKey })
@@ -437,6 +476,7 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
     val toast = FakeToast()
     val blocker = FakeTouchBlocker()
     val timer = FakeTimer()
+    val delays = FakeDelayTimer()
 
     private val settingsWriter = object : SettingsWriter {
         override fun setSwipeMode(mode: SwipeMode) {
@@ -450,7 +490,7 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
 
     // Lazy so a test can break Shizuku before the injector first looks at it.
     val pipeline by lazy {
-        KeyPipeline(screen, settings, FakeKeyboard, injector, overlay, banner, toast, blocker, timer, settingsWriter)
+        KeyPipeline(screen, settings, FakeKeyboard, injector, overlay, banner, toast, blocker, timer, settingsWriter, delays)
     }
 
     // Like a real keyboard, every event carries the state of a held Alt key.
@@ -479,6 +519,9 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
         timer.elapse()
         return Press(downConsumed, up(keyCode))
     }
+
+    /** The wait after a gesture paused Touch lock passes, and the gesture starts. */
+    fun settle() = delays.advance(KeyPipeline.PAUSE_SETTLE_MS)
 
     /** I/K/J/L move up/down/left/right and U selects. */
     fun bindDpad() = apply {

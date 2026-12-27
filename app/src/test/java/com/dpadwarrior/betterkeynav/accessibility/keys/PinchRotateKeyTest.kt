@@ -89,6 +89,7 @@ class PinchRotateKeyTest {
         assertTrue(h.blocker.blocking)
 
         assertEquals(CONSUMED, h.press(rotateCw))
+        h.settle()
 
         assertEquals(1, gesturesStarted)
     }

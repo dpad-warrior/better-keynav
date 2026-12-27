@@ -131,6 +131,12 @@ interface KeyScreen {
     var onGesturesIdle: () -> Unit
 
     /**
+     * Runs when the system cancels a gesture that was dispatched (not when [cancelGestures] ends
+     * one), just before [onGesturesIdle] for it.
+     */
+    var onGestureCancelled: () -> Unit
+
+    /**
      * Puts focus back now if a finished gesture left that waiting, so a key that moves focus
      * starts from the right element.
      */
@@ -158,6 +164,13 @@ interface KeyInjector {
 interface LongPressTimer {
     fun schedule(task: Runnable)
     fun cancel(task: Runnable)
+}
+
+/** Runs a task after a delay, and says what time it is, so tests can drive both. */
+interface DelayTimer {
+    fun postDelayed(task: Runnable, delayMs: Long)
+    fun cancel(task: Runnable)
+    fun uptimeMs(): Long
 }
 
 interface HintOverlay {

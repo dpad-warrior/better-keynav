@@ -101,6 +101,7 @@ class SwipeKeyTest {
         assertTrue(h.blocker.blocking)
 
         assertEquals(CONSUMED, h.press(up))
+        h.settle()
 
         assertEquals(listOf(SwipeDirection.UP), h.screen.swipes)
     }

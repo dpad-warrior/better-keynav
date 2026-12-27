@@ -42,13 +42,13 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
     private val focusHighlightAppList = AtomicReference<Set<String>>(emptySet())
     private val focusHighlightOverlay by lazy { FocusHighlightOverlay(this) }
 
+    private val keyScreen by lazy {
+        ServiceKeyScreen(this, showGestureCue::get, (application as BetterKeyNav).shizukuKeyInjector)
+    }
+
     private val pipeline by lazy {
         KeyPipeline(
-            screen = ServiceKeyScreen(
-                this,
-                showGestureCue::get,
-                (application as BetterKeyNav).shizukuKeyInjector
-            ),
+            screen = keyScreen,
             settings = settings,
             keyboard = AndroidKeyboard,
             injector = (application as BetterKeyNav).shizukuKeyInjector,
@@ -57,6 +57,7 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
             statusToast = ServiceStatusToast(this),
             touchBlocker = ServiceTouchBlocker(this),
             longPressTimer = MainLooperLongPressTimer(),
+            delayTimer = MainLooperDelayTimer(),
             settingsWriter = object : SettingsWriter {
                 override fun setSwipeMode(mode: SwipeMode) {
                     // Set now so the next press uses it, before the prefs round trip.
@@ -213,7 +214,11 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
             if (changed) pipeline.onTouchLockKeyRebound()
         } }
         serviceScope.launch { prefs.swipeMode.collect { settings.swipeMode = it } }
-        serviceScope.launch { prefs.showGestureCue.collect { showGestureCue.set(it) } }
+        serviceScope.launch { prefs.showGestureCue.collect { show ->
+            showGestureCue.set(show)
+            // Add the dots' window now rather than on the first gesture, or take it away.
+            if (show) keyScreen.prepareGestures() else keyScreen.destroy()
+        } }
         serviceScope.launch { prefs.swipeTrigger.collect { settings.swipeTrigger = it } }
         serviceScope.launch { prefs.swipeModeKeyCode.collect { keyCode ->
             val changed = keyCode != settings.swipeModeKeyCode
@@ -253,6 +258,7 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
         if (isScreenOffReceiverRegistered) unregisterReceiver(screenOffReceiver)
         focusHighlightOverlay.hide()
         pipeline.destroy()
+        keyScreen.destroy()
         serviceScope.cancel()
     }
 

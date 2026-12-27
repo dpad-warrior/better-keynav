@@ -34,6 +34,7 @@ class KeyPipeline(
     private val touchBlocker: TouchBlocker,
     private val longPressTimer: LongPressTimer,
     private val settingsWriter: SettingsWriter,
+    private val delayTimer: DelayTimer,
 ) {
 
     companion object {
@@ -46,6 +47,17 @@ class KeyPipeline(
 
         // Guards the ancestor walk against a malformed (cyclic) node tree.
         private const val MAX_ANCESTOR_DEPTH = 100
+
+        /**
+         * How long a gesture waits after Touch lock is paused for it. The system applies the
+         * input filter change asynchronously, so a gesture dispatched at once is still captured
+         * by the lock, and cancelled.
+         */
+        const val PAUSE_SETTLE_MS = 150L
+
+        // A gesture cancelled this soon after it started was probably cancelled by a pause that
+        // took effect late: it's retried once.
+        private const val RETRY_WINDOW_MS = 300L
     }
 
     // A focused input element has two states:
@@ -137,8 +149,42 @@ class KeyPipeline(
     // Whether this lock engagement has already told the user Shizuku isn't connected.
     private var shizukuFallbackToastShown = false
 
+    /**
+     * A gesture started under [GestureRoute.PAUSE_LOCK] waits [PAUSE_SETTLE_MS] for the pause to
+     * take effect. It counts as active meanwhile; its key's UP only marks it [released].
+     */
+    private class PendingGesture(val start: (ScreenNode, GestureRoute) -> Boolean) {
+        var released = false
+        var retried = false
+        var startedMs = 0L
+    }
+
+    // The gesture waiting for the pause to settle, and the one that started after such a wait and
+    // may still be retried if it's cancelled early.
+    private var pendingGesture: PendingGesture? = null
+    private var retryableGesture: PendingGesture? = null
+    private val startPendingGesture = Runnable { startPendingGestureNow() }
+
     init {
         screen.onGesturesIdle = ::resumeTouchBlocking
+        screen.onGestureCancelled = ::onGestureCancelled
+    }
+
+    /** Whether a gesture is running, queued or waiting for the pause to settle. */
+    private fun isGestureActive() = pendingGesture != null || screen.isGestureActive()
+
+    /** Drops a gesture still waiting for the pause to settle. */
+    private fun dropPendingGesture() {
+        delayTimer.cancel(startPendingGesture)
+        pendingGesture = null
+        retryableGesture = null
+    }
+
+    /** Ends every gesture, including one still waiting to start, and gives the lock back if it's due. */
+    private fun cancelGestures() {
+        dropPendingGesture()
+        screen.cancelGestures()
+        resumeTouchBlocking()
     }
 
     // Non-null while Quick Jump mode is active. Only touched from key and accessibility events,
@@ -248,8 +294,7 @@ class KeyPipeline(
         cancelTouchLock()
         cancelSwipeModePress()
         // The held key's UP is still consumed (heldGestureKey stays): the app never got its DOWN.
-        screen.cancelGestures()
-        resumeTouchBlocking()
+        cancelGestures()
     }
 
     /**
@@ -257,7 +302,7 @@ class KeyPipeline(
      * A running gesture is cancelled too, so it can't carry on over the lockscreen.
      */
     fun onScreenOff() {
-        screen.cancelGestures()
+        cancelGestures()
         if (quickJumpTargets == null) return
         Log.d("BetterKeyNav", "Quick Jump closed: screen off")
         exitQuickJump()
@@ -292,7 +337,7 @@ class KeyPipeline(
         inputModeBanner.hide()
         longPressTimer.cancel(touchLockLongPressRunnable)
         longPressTimer.cancel(swipeModeLongPressRunnable)
-        screen.cancelGestures()
+        cancelGestures()
         touchBlocker.hideShield()
         statusToast.hide()
     }
@@ -400,7 +445,9 @@ class KeyPipeline(
     private fun endHeldGesture(event: KeyInput): Boolean {
         if (event.action != KeyEvent.ACTION_UP || event.keyCode != heldGestureKey) return false
         heldGestureKey = null
-        screen.endGesture()
+        retryableGesture?.released = true
+        val waiting = pendingGesture
+        if (waiting != null) waiting.released = true else screen.endGesture()
         return true
     }
 
@@ -557,7 +604,7 @@ class KeyPipeline(
         if (shouldBlock) touchBlockingViaInputFilter = touchBlocker.canUseInputFilter()
         // Blocking that starts mid-gesture (e.g. switching into a locked app) would capture and
         // cancel the gesture's own touches: hold it back like a pause until the gesture lifts.
-        if (shouldBlock && !touchPausedForGesture && screen.isGestureActive()) touchPausedForGesture = true
+        if (shouldBlock && !touchPausedForGesture && isGestureActive()) touchPausedForGesture = true
         // Lifted for a gesture: it's off already, and comes back (or not) when the gesture ends.
         if (!touchPausedForGesture) applyTouchBlocking(shouldBlock)
         Log.d(
@@ -577,11 +624,12 @@ class KeyPipeline(
     }
 
     /** Lifts the blocking so a gesture's touches get through, until [resumeTouchBlocking]. */
-    private fun pauseTouchBlocking() {
-        if (!touchBlockingActive || touchPausedForGesture) return
+    private fun pauseTouchBlocking(): Boolean {
+        if (!touchBlockingActive || touchPausedForGesture) return false
         touchPausedForGesture = true
         applyTouchBlocking(false)
         Log.d("BetterKeyNav", "Touch blocking paused for a gesture")
+        return true
     }
 
     /**
@@ -589,7 +637,7 @@ class KeyPipeline(
      * switched off meanwhile it stays off, if it's on the blocking comes back.
      */
     private fun resumeTouchBlocking() {
-        if (!touchPausedForGesture || screen.isGestureActive()) return
+        if (!touchPausedForGesture || isGestureActive()) return
         touchPausedForGesture = false
         if (touchBlockingActive) applyTouchBlocking(true)
         Log.d("BetterKeyNav", "Touch blocking resumed after a gesture")
@@ -767,7 +815,7 @@ class KeyPipeline(
             if (isDpadKey) {
                 // Only DOWNs: an UP whose DOWN reached the app (before the gesture started) must
                 // reach it too, and one whose DOWN was consumed here was swallowed above.
-                if (screen.isGestureActive() && event.action == KeyEvent.ACTION_DOWN) {
+                if (isGestureActive() && event.action == KeyEvent.ACTION_DOWN) {
                     if (event.repeatCount == 0) {
                         gestureKeyUpsToSwallow += event.keyCode
                         if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "D-pad key ${event.keyCode} ignored: gesture in progress")
@@ -864,7 +912,7 @@ class KeyPipeline(
                     val headsUp = screen.headsUp()
                     if (headsUp != null) {
                         // A swipe now would cut across the held gesture, as a d-pad key would.
-                        if (screen.isGestureActive()) {
+                        if (isGestureActive()) {
                             Log.d("BetterKeyNav", "Heads-up hide ignored: gesture in progress")
                             shortcutKeysDown += event.keyCode
                             rootNode.recycle()
@@ -950,25 +998,67 @@ class KeyPipeline(
     /**
      * Starts a gesture with [start], handing it the route that gets it past Touch lock. Under
      * [GestureRoute.PAUSE_LOCK] the blocking is lifted first and comes back when no gesture is
-     * left (see [resumeTouchBlocking]), at once if this one didn't start.
+     * left (see [resumeTouchBlocking]), at once if this one didn't start. When that lifts it, the
+     * gesture starts [PAUSE_SETTLE_MS] later (see [PendingGesture]), so this returns true before
+     * knowing whether it will.
      */
-    private fun startGesture(start: (GestureRoute) -> Boolean): Boolean {
+    private fun startGesture(rootNode: ScreenNode, start: (ScreenNode, GestureRoute) -> Boolean): Boolean {
+        // One gesture at a time, and the one waiting hasn't started yet to say it's busy.
+        if (pendingGesture != null) return false
+        retryableGesture = null
         val route = GestureRoute.decide(
             locked = touchBlockingActive,
             setting = settings.lockedGestureRoute,
             injectorReady = injector.state.value == ShizukuState.READY
         )
+        var paused = false
         if (route == GestureRoute.PAUSE_LOCK) {
             if (settings.lockedGestureRoute == LockedGestureRoute.SHIZUKU && !shizukuFallbackToastShown) {
                 shizukuFallbackToastShown = true
                 Log.d("BetterKeyNav", "Keep lock needs Shizuku. Gestures pause the lock for now")
                 statusToast.show("Keep lock needs Shizuku. Gestures pause the lock for now")
             }
-            pauseTouchBlocking()
+            paused = pauseTouchBlocking()
         }
-        val started = start(route)
-        if (!started && !screen.isGestureActive()) resumeTouchBlocking()
+        if (paused) {
+            // Started once the pause has settled; whether it starts isn't known until then.
+            pendingGesture = PendingGesture(start)
+            delayTimer.postDelayed(startPendingGesture, PAUSE_SETTLE_MS)
+            return true
+        }
+        val started = start(rootNode, route)
+        if (!started && !isGestureActive()) resumeTouchBlocking()
         return started
+    }
+
+    /** The pause has settled: starts the waiting gesture, released if its key already came up. */
+    private fun startPendingGestureNow() {
+        val gesture = pendingGesture ?: return
+        pendingGesture = null
+        val root = screen.activeRoot()
+        val started = root != null && gesture.start(root, GestureRoute.PAUSE_LOCK)
+        root?.recycle()
+        if (!started) {
+            resumeTouchBlocking()
+            return
+        }
+        gesture.startedMs = delayTimer.uptimeMs()
+        if (!gesture.retried) retryableGesture = gesture
+        if (gesture.released) screen.endGesture()
+    }
+
+    /**
+     * The system cancelled a gesture. If it started right after a pause, the pause probably
+     * hadn't taken effect: try it once more, after another wait.
+     */
+    private fun onGestureCancelled() {
+        val gesture = retryableGesture ?: return
+        retryableGesture = null
+        if (!touchPausedForGesture || delayTimer.uptimeMs() - gesture.startedMs > RETRY_WINDOW_MS) return
+        Log.d("BetterKeyNav", "Gesture retried after the lock paused late")
+        gesture.retried = true
+        pendingGesture = gesture
+        delayTimer.postDelayed(startPendingGesture, PAUSE_SETTLE_MS)
     }
 
     /**
@@ -983,7 +1073,7 @@ class KeyPipeline(
         val start = gestureStarterFor(event.keyCode) ?: return false
         if (event.action != KeyEvent.ACTION_DOWN) return false
         if (event.repeatCount > 0) return event.keyCode in gestureKeyUpsToSwallow
-        if (startGesture { start(rootNode, it) }) heldGestureKey = event.keyCode else gestureKeyUpsToSwallow += event.keyCode
+        if (startGesture(rootNode, start)) heldGestureKey = event.keyCode else gestureKeyUpsToSwallow += event.keyCode
         return true
     }
 
@@ -1007,7 +1097,7 @@ class KeyPipeline(
             else -> return false
         }
         if (event.repeatCount == 0) {
-            if (startGesture { screen.startSwipe(rootNode, direction, settings.swipeMode, it) }) {
+            if (startGesture(rootNode) { root, route -> screen.startSwipe(root, direction, settings.swipeMode, route) }) {
                 heldGestureKey = event.keyCode
             } else {
                 gestureKeyUpsToSwallow += event.keyCode

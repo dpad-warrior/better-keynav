@@ -16,21 +16,28 @@ import android.view.animation.LinearInterpolator
 /**
  * Shows where a dispatched gesture's fingers are: a translucent white dot with a black outline per
  * finger, that follows the stroke and fades when it lifts. A full-screen accessibility overlay that takes no
- * touches, attached only while a gesture runs.
+ * touches.
+ *
+ * The window is added the first time dots are needed and then stays, hidden between gestures,
+ * until [release]. Adding a window blocks the main thread (about half a second on a slow
+ * emulator), long enough for the accessibility service's key events to time out and pass to the
+ * app, so it must not happen at every gesture.
  */
 class GestureCueOverlay(context: Context) {
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private val view = GestureCueView(context)
+    private val view = GestureCueView(context).apply { visibility = View.INVISIBLE }
     private var isAttached = false
     private var animator: ValueAnimator? = null
 
     /** The fingers go down at [points], one dot each. */
     fun down(points: List<GesturePoint>) {
         animator?.cancel()
+        attach()
+        if (!isAttached) return
         view.alpha = 1f
         view.moveTo(FloatArray(points.size * 2) { if (it % 2 == 0) points[it / 2].x.toFloat() else points[it / 2].y.toFloat() })
-        attach()
+        view.visibility = View.VISIBLE
     }
 
     /** The fingers move to [points] over [durationMs]. */
@@ -50,7 +57,7 @@ class GestureCueOverlay(context: Context) {
         }
     }
 
-    /** The fingers lift: the dots fade out, then the overlay goes away. */
+    /** The fingers lift: the dots fade out, then the view is hidden (the window stays). */
     fun lift() {
         if (!isAttached) return
         animator?.cancel()
@@ -59,12 +66,18 @@ class GestureCueOverlay(context: Context) {
             addUpdateListener { view.alpha = it.animatedValue as Float }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (view.alpha == 0f) detach()
+                    if (view.alpha == 0f) view.visibility = View.INVISIBLE
                 }
             })
             start()
         }
     }
+
+    /**
+     * Adds the (still hidden) window ahead of the first gesture. addView blocks the main thread,
+     * which on a slow device delays the key events of the very gesture that needed it.
+     */
+    fun prepare() = attach()
 
     private fun attach() {
         if (isAttached) return
@@ -76,7 +89,9 @@ class GestureCueOverlay(context: Context) {
         }
     }
 
-    private fun detach() {
+    /** Takes the window away, for good: the service is going, or the dots are switched off. */
+    fun release() {
+        animator?.cancel()
         if (!isAttached) return
         try {
             windowManager.removeView(view)

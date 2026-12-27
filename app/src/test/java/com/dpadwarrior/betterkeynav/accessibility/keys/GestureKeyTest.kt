@@ -43,6 +43,7 @@ class GestureKeyTest {
         assertTrue(h.blocker.blocking)
 
         assertEquals(CONSUMED, h.press(tap))
+        h.settle()
 
         assertEquals(1, h.screen.taps)
     }

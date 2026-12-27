@@ -2,6 +2,7 @@ package com.dpadwarrior.betterkeynav.accessibility.keys
 
 import android.view.KeyEvent
 import com.dpadwarrior.betterkeynav.accessibility.GestureRoute
+import com.dpadwarrior.betterkeynav.accessibility.KeyPipeline
 import com.dpadwarrior.betterkeynav.accessibility.LockedGestureRoute
 import com.dpadwarrior.betterkeynav.accessibility.SwipeDirection
 import com.dpadwarrior.betterkeynav.accessibility.SwipeMode
@@ -62,6 +63,7 @@ class LockedGestureTest {
         lock()
 
         assertTrue(h.down(tap))
+        h.settle()
 
         assertEquals(listOf(GestureRoute.PAUSE_LOCK), h.screen.routes)
         assertFalse(h.blocker.blocking)
@@ -77,6 +79,7 @@ class LockedGestureTest {
         lock()
 
         h.down(up)
+        h.settle()
         assertFalse(h.blocker.shieldUp)
         h.up(up)
         h.screen.finishGesture()
@@ -88,6 +91,7 @@ class LockedGestureTest {
     fun `cancelling the gestures puts the lock back once the lift ends`() {
         lock()
         h.down(tap)
+        h.settle()
         assertFalse(h.blocker.blocking)
 
         h.screen.cancelGestures()
@@ -109,6 +113,7 @@ class LockedGestureTest {
 
         for (key in listOf(up, tap, KeyEvent.KEYCODE_G, KeyEvent.KEYCODE_H)) {
             assertEquals("key $key", CONSUMED, h.press(key))
+            h.settle()
             assertTrue("key $key", h.blocker.blocking)
         }
         assertEquals(emptyList<GestureRoute>(), h.screen.routes)
@@ -118,6 +123,7 @@ class LockedGestureTest {
     fun `the lock stays down while a queued gesture is still to run`() {
         lock()
         h.down(tap)
+        h.settle()
 
         // Idle is reported while the next gesture is still queued.
         h.screen.onGesturesIdle()
@@ -144,6 +150,7 @@ class LockedGestureTest {
     fun `locking again during a gesture puts it up only once the gesture ends`() {
         lock()
         h.down(tap)
+        h.settle()
         h.hold(lockKey)
 
         h.hold(lockKey)
@@ -178,6 +185,7 @@ class LockedGestureTest {
     fun `the screen turning off cancels the gesture and puts the lock back once it lifts`() {
         lock()
         h.down(tap)
+        h.settle()
         assertFalse(h.blocker.blocking)
 
         h.pipeline.onScreenOff()
@@ -198,6 +206,7 @@ class LockedGestureTest {
         switchTo(APP)
         lock()
         h.down(tap)
+        h.settle()
         assertFalse(h.blocker.blocking)
 
         switchTo(excluded)
@@ -250,10 +259,12 @@ class LockedGestureTest {
         lock()
 
         h.press(up)
+        h.settle()
         assertFalse(h.blocker.blocking)
         h.screen.finishGesture()
         assertTrue(h.blocker.blocking)
         h.press(tap)
+        h.settle()
         h.screen.finishGesture()
 
         assertEquals(listOf(GestureRoute.PAUSE_LOCK, GestureRoute.PAUSE_LOCK), h.screen.routes)
@@ -284,6 +295,7 @@ class LockedGestureTest {
         h.down(KeyEvent.KEYCODE_Z)
 
         assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_DPAD_LEFT))
+        h.settle()
 
         assertEquals(listOf(SwipeDirection.LEFT), h.screen.swipes)
         assertEquals(listOf(GestureRoute.PAUSE_LOCK), h.screen.routes)
@@ -297,5 +309,186 @@ class LockedGestureTest {
 
         assertEquals(SwipeMode.QUICK, h.settings.swipeMode)
         assertTrue(h.blocker.blocking)
+    }
+
+    @Test
+    fun `a gesture waits for the pause to settle before it starts`() {
+        lock()
+
+        assertTrue(h.down(tap))
+
+        assertFalse(h.blocker.blocking)
+        h.delays.advance(KeyPipeline.PAUSE_SETTLE_MS - 1)
+        assertEquals(emptyList<GestureRoute>(), h.screen.routes)
+        h.delays.advance(1)
+        assertEquals(listOf(GestureRoute.PAUSE_LOCK), h.screen.routes)
+        assertEquals(1, h.screen.taps)
+    }
+
+    @Test
+    fun `a gesture started without the lock on doesn't wait`() {
+        h.down(tap)
+
+        assertEquals(listOf(GestureRoute.NORMAL), h.screen.routes)
+    }
+
+    @Test
+    fun `a gesture waiting counts as active, so a D-pad key is ignored`() {
+        lock()
+        h.down(tap)
+
+        assertTrue(h.down(KeyEvent.KEYCODE_DPAD_DOWN))
+
+        assertEquals(emptyList<Int>(), h.screen.globalActions)
+    }
+
+    @Test
+    fun `the key coming up during the wait releases the gesture as soon as it starts`() {
+        lock()
+        h.down(up)
+
+        assertTrue(h.up(up))
+        assertEquals(0, h.screen.gestureEnds)
+        h.settle()
+
+        assertEquals(listOf(SwipeDirection.UP), h.screen.swipes)
+        assertEquals(1, h.screen.gestureEnds)
+        assertFalse(h.blocker.blocking)
+        h.screen.finishGesture()
+        assertLockWorksAgain()
+    }
+
+    @Test
+    fun `a second gesture key during the wait doesn't start another gesture`() {
+        lock()
+        h.down(tap)
+
+        assertTrue(h.down(up))
+        h.settle()
+
+        assertEquals(1, h.screen.routes.size)
+        assertEquals(emptyList<SwipeDirection>(), h.screen.swipes)
+    }
+
+    @Test
+    fun `cancelling during the wait starts nothing and puts the lock back`() {
+        lock()
+        h.down(tap)
+
+        h.pipeline.onScreenOff()
+
+        assertTrue(h.blocker.blocking)
+        h.settle()
+        assertEquals(emptyList<GestureRoute>(), h.screen.routes)
+        assertTrue(h.up(tap))
+        assertLockWorksAgain()
+    }
+
+    @Test
+    fun `turning the app off during the wait starts nothing and leaves the lock off`() {
+        lock()
+        h.down(tap)
+
+        h.settings.appEnabled = false
+        h.pipeline.onAppDisabled()
+        h.settle()
+
+        assertEquals(emptyList<GestureRoute>(), h.screen.routes)
+        assertFalse(h.blocker.blocking)
+    }
+
+    @Test
+    fun `a gesture cancelled soon after it started is retried once, after another wait`() {
+        lock()
+        h.down(tap)
+        h.settle()
+        h.delays.advance(100)
+
+        h.screen.systemCancelGesture()
+
+        // Still paused, and nothing runs until the wait is over.
+        assertFalse(h.blocker.blocking)
+        assertEquals(1, h.screen.taps)
+        h.delays.advance(KeyPipeline.PAUSE_SETTLE_MS - 1)
+        assertEquals(1, h.screen.taps)
+        h.delays.advance(1)
+        assertEquals(2, h.screen.taps)
+        assertEquals(listOf(GestureRoute.PAUSE_LOCK, GestureRoute.PAUSE_LOCK), h.screen.routes)
+        assertFalse(h.blocker.blocking)
+    }
+
+    @Test
+    fun `a retried gesture isn't retried again, and the lock comes back`() {
+        lock()
+        h.down(tap)
+        h.settle()
+        h.screen.systemCancelGesture()
+        h.settle()
+        assertEquals(2, h.screen.taps)
+
+        h.screen.systemCancelGesture()
+        h.settle()
+
+        assertEquals(2, h.screen.taps)
+        assertTrue(h.blocker.blocking)
+        assertTrue(h.up(tap))
+        assertLockWorksAgain()
+    }
+
+    @Test
+    fun `a gesture cancelled long after it started isn't retried`() {
+        lock()
+        h.down(tap)
+        h.settle()
+        h.delays.advance(400)
+
+        h.screen.systemCancelGesture()
+        h.settle()
+
+        assertEquals(1, h.screen.taps)
+        assertTrue(h.blocker.blocking)
+    }
+
+    @Test
+    fun `a retry runs released if the key came up before the cancel`() {
+        lock()
+        h.down(up)
+        h.settle()
+        h.up(up)
+        assertEquals(1, h.screen.gestureEnds)
+
+        h.screen.systemCancelGesture()
+        h.settle()
+
+        assertEquals(2, h.screen.swipes.size)
+        assertEquals(2, h.screen.gestureEnds)
+    }
+
+    @Test
+    fun `cancelling during the retry's wait drops it and puts the lock back`() {
+        lock()
+        h.down(tap)
+        h.settle()
+        h.screen.systemCancelGesture()
+
+        h.pipeline.onScreenOff()
+        h.settle()
+
+        assertEquals(1, h.screen.taps)
+        assertTrue(h.blocker.blocking)
+    }
+
+    @Test
+    fun `a gesture that can't start after the wait leaves the lock up`() {
+        lock()
+        h.screen.canStart = false
+
+        h.down(tap)
+        assertFalse(h.blocker.blocking)
+        h.settle()
+
+        assertTrue(h.blocker.blocking)
+        assertTrue(h.up(tap))
+        assertLockWorksAgain()
     }
 }

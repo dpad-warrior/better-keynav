@@ -20,22 +20,28 @@ import kotlin.math.abs
  * and per-app configs can both call it with a node or its screen bounds. One gesture at a time;
  * main thread only.
  *
- * The dots show when [showCue] says so at a gesture's start; off, the overlay is never created.
+ * The dots show when [showCue] says so at a gesture's start; off, the overlay is never created
+ * (or, if it was, taken away). A gesture is sent before its dots are shown: the first one adds
+ * the overlay's window, which can take long enough to make a gesture miss its timing. [destroy]
+ * takes the overlay away for good.
  *
  * Each gesture goes out one of two ways, chosen by its caller with a [GestureRoute]: dispatched
  * through the accessibility service, or, for [GestureRoute.SHIZUKU_INJECT], played as touch events
  * through [motionInjector], which Touch lock doesn't capture. Both play the same steps with the
  * same timing.
  *
- * [onDone] runs once when a gesture ends: completed, cancelled, or failed to dispatch.
+ * [onDone] runs once when a gesture ends: completed, cancelled, or failed to dispatch. When the
+ * system cancels one, [onSystemCancel] runs first.
  */
 class GestureDispatcher(
     private val service: AccessibilityService,
     private val showCue: () -> Boolean = { true },
-    private val motionInjector: MotionInjector? = null
+    private val motionInjector: MotionInjector? = null,
+    private val onSystemCancel: () -> Unit = {}
 ) {
 
     private val cue by lazy { GestureCueOverlay(service) }
+    private var cueCreated = false
 
     // The gesture in progress, if any, and the last dispatched stroke of each finger to continue
     // from. A quick gesture is one released step, dispatched as a single stroke per finger.
@@ -205,6 +211,18 @@ class GestureDispatcher(
         return begin(held, "Rotate $direction", onDone, route, quick, moveMs = if (quick) QUICK_ROTATE_MS else SEGMENT_MS)
     }
 
+    /** Adds the dots' overlay now, while nothing waits on the main thread, if the dots are on. */
+    fun prepareCue() {
+        if (!showCue()) return
+        cueCreated = true
+        cue.prepare()
+    }
+
+    /** Takes the dots' overlay away; call when the service is destroyed. */
+    fun destroy() {
+        if (cueCreated) cue.release()
+    }
+
     /** Stops a held gesture: the fingers hold still, then lift. */
     fun release() {
         steps?.release()
@@ -232,6 +250,7 @@ class GestureDispatcher(
         steps = gesture
         startedMs = SystemClock.uptimeMillis()
         cueOn = showCue()
+        if (!cueOn) destroy()
         lastStrokes = emptyList()
         return dispatchNextSegment()
     }
@@ -250,11 +269,7 @@ class GestureDispatcher(
         }
         val first = segmentCount++ == 0
         val moveDuration = if (first) firstMoveMs else moveMs
-        if (step is GestureStep.Move && cueOn) {
-            if (first) cue.down(step.from)
-            cue.moveTo(step.to, moveDuration)
-        }
-        if (injecting) return play(step, moveDuration)
+        if (injecting) return play(step, moveDuration).also { showCue(held, step, first, moveDuration) }
         val strokes = when (step) {
             // A quick gesture lifts at speed at the end, so the content flings.
             is GestureStep.Move -> step.paths.mapIndexed { i, points ->
@@ -270,7 +285,15 @@ class GestureDispatcher(
         lastStrokes = strokes
         return dispatch(strokes) {
             if (step is GestureStep.Lift || quick) finish() else dispatchNextSegment()
-        }
+        }.also { showCue(held, step, first, moveDuration) }
+    }
+
+    /** Shows the dots for [step], unless the gesture already ended. After the gesture is sent, not before. */
+    private fun showCue(held: HeldSteps, step: GestureStep, first: Boolean, moveDuration: Long) {
+        if (step !is GestureStep.Move || !cueOn || steps !== held) return
+        cueCreated = true
+        if (first) cue.down(step.from)
+        cue.moveTo(step.to, moveDuration)
     }
 
     /**
@@ -337,6 +360,7 @@ class GestureDispatcher(
 
             override fun onCancelled(gestureDescription: GestureDescription?) {
                 if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "$label cancelled")
+                onSystemCancel()
                 finish()
             }
         }, null)
@@ -350,7 +374,7 @@ class GestureDispatcher(
     private fun finish() {
         handler.removeCallbacksAndMessages(motionToken)
         steps = null
-        if (cueOn) cue.lift()
+        if (cueOn && cueCreated) cue.lift()
         val done = onDone
         onDone = {}
         done()

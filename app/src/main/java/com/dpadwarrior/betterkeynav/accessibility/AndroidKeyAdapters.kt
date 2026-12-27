@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.dpadwarrior.betterkeynav.BuildConfig
 import android.view.InputDevice
@@ -234,7 +235,15 @@ class ServiceKeyScreen(
         return service.dispatchGesture(gesture, null, null)
     }
 
-    private val gestures by lazy { GestureDispatcher(service, showGestureCue, motionInjector) }
+    private val gestures by lazy {
+        GestureDispatcher(service, showGestureCue, motionInjector, onSystemCancel = { onGestureCancelled() })
+    }
+
+    /** Releases what the gesture dots hold; the service is going away. */
+    fun destroy() = gestures.destroy()
+
+    /** Sets up the gesture dots' overlay ahead of the first gesture (see GestureCueOverlay.prepare). */
+    fun prepareGestures() = gestures.prepareCue()
     private val handler = Handler(Looper.getMainLooper())
 
     // Where focus goes back once a gesture ends (see FocusRestore): the focused element's
@@ -256,6 +265,7 @@ class ServiceKeyScreen(
     private var queued: QueuedGesture? = null
 
     override var onGesturesIdle: () -> Unit = {}
+    override var onGestureCancelled: () -> Unit = {}
 
     override fun startSwipe(root: ScreenNode, direction: SwipeDirection, mode: SwipeMode, route: GestureRoute) =
         start(root, "Swipe $direction") { gestures.startSwipe(it, direction, mode, ::onGestureDone, route) }
@@ -420,6 +430,17 @@ object AndroidKeyboard : Keyboard {
         }
         return { keyCode -> keyCharacterMap.get(keyCode, 0).takeIf { it > 0 }?.toChar() }
     }
+}
+
+class MainLooperDelayTimer : DelayTimer {
+    private val handler = Handler(Looper.getMainLooper())
+
+    override fun postDelayed(task: Runnable, delayMs: Long) {
+        handler.postDelayed(task, delayMs)
+    }
+
+    override fun cancel(task: Runnable) = handler.removeCallbacks(task)
+    override fun uptimeMs() = SystemClock.uptimeMillis()
 }
 
 class MainLooperLongPressTimer : LongPressTimer {

@@ -158,6 +158,7 @@ class SwipeModifierTest {
         h.down(modifier)
 
         assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_DPAD_RIGHT))
+        h.settle()
 
         assertEquals(listOf(SwipeDirection.RIGHT), h.screen.swipes)
     }
