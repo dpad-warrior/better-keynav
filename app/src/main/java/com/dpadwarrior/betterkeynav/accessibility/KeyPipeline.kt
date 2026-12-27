@@ -16,6 +16,9 @@ import com.dpadwarrior.betterkeynav.accessibility.scroll.TallFocusScrollDecision
 import com.dpadwarrior.betterkeynav.accessibility.scroll.VerticalDirection
 import com.dpadwarrior.betterkeynav.shizuku.ShizukuState
 
+/** Starts a gesture on the root by a route, in a swipe mode that only swipes, pinches and rotates use. */
+private typealias GestureStarter = (ScreenNode, GestureRoute, SwipeMode) -> Boolean
+
 /**
  * Decides for each hardware key event whether to consume it, replace it or pass it on, and holds
  * the modes that decision depends on (Quick Jump, Input Mode, Touch Lock). The accessibility
@@ -151,10 +154,11 @@ class KeyPipeline(
 
     /**
      * A gesture started under [GestureRoute.PAUSE_LOCK] waits [PAUSE_SETTLE_MS] for the pause to
-     * take effect. It counts as active meanwhile; its key's UP only marks it [released].
+     * take effect. It counts as active meanwhile; its key's UP only marks it [released]. A
+     * gesture under that route is started released: it runs in its Quick form and doesn't wait
+     * for its key's UP, which can be lost while the pause rebuilds the input filter.
      */
-    private class PendingGesture(val start: (ScreenNode, GestureRoute) -> Boolean) {
-        var released = false
+    private class PendingGesture(val start: GestureStarter, var released: Boolean) {
         var retried = false
         var startedMs = 0L
     }
@@ -293,7 +297,7 @@ class KeyPipeline(
         inputModeBanner.hide()
         cancelTouchLock()
         cancelSwipeModePress()
-        // The held key's UP is still consumed (heldGestureKey stays): the app never got its DOWN.
+        // The key's UP is still consumed (heldGestureKey, gestureKeyUpsToSwallow stay): the app never got its DOWN.
         cancelGestures()
     }
 
@@ -440,10 +444,16 @@ class KeyPipeline(
 
     /**
      * Releasing a held gesture key always ends its gesture, whatever changed while it was held.
-     * Returns true if [event] was that release.
+     * Also consumes the UP of a key whose DOWN was consumed (see [gestureKeyUpsToSwallow]).
+     * Returns true if [event] was one of those.
      */
     private fun endHeldGesture(event: KeyInput): Boolean {
-        if (event.action != KeyEvent.ACTION_UP || event.keyCode != heldGestureKey) return false
+        // A new press of the key means any UP still awaited for it was lost: forget it, or it
+        // would swallow the UP of a press the app gets (e.g. typing that letter).
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) gestureKeyUpsToSwallow -= event.keyCode
+        if (event.action != KeyEvent.ACTION_UP) return false
+        // A Quick gesture doesn't wait for its key: the UP, if it comes, is just consumed.
+        if (event.keyCode != heldGestureKey) return gestureKeyUpsToSwallow.remove(event.keyCode)
         heldGestureKey = null
         retryableGesture?.released = true
         val waiting = pendingGesture
@@ -980,37 +990,45 @@ class KeyPipeline(
     }
 
     /** What pressing [keyCode] starts, or null if it isn't a gesture key. Pinch and rotate act under either trigger. */
-    private fun gestureStarterFor(keyCode: Int): ((ScreenNode, GestureRoute) -> Boolean)? {
-        val mode = settings.swipeMode
-        if (keyCode == settings.tapKeyCode) return { root, route -> screen.startTap(root, route) }
+    private fun gestureStarterFor(keyCode: Int): GestureStarter? {
+        if (keyCode == settings.tapKeyCode) return { root, route, _ -> screen.startTap(root, route) }
         swipeDirectionFor(keyCode)?.let { direction ->
-            return { root, route -> screen.startSwipe(root, direction, mode, route) }
+            return { root, route, mode -> screen.startSwipe(root, direction, mode, route) }
         }
         return when (keyCode) {
-            settings.pinchOutKeyCode -> ({ root, route -> screen.startPinch(root, PinchDirection.OUT, mode, route) })
-            settings.pinchInKeyCode -> ({ root, route -> screen.startPinch(root, PinchDirection.IN, mode, route) })
-            settings.rotateCwKeyCode -> ({ root, route -> screen.startRotate(root, RotateDirection.CW, mode, route) })
-            settings.rotateCcwKeyCode -> ({ root, route -> screen.startRotate(root, RotateDirection.CCW, mode, route) })
+            settings.pinchOutKeyCode -> ({ root, route, mode -> screen.startPinch(root, PinchDirection.OUT, mode, route) })
+            settings.pinchInKeyCode -> ({ root, route, mode -> screen.startPinch(root, PinchDirection.IN, mode, route) })
+            settings.rotateCwKeyCode -> ({ root, route, mode -> screen.startRotate(root, RotateDirection.CW, mode, route) })
+            settings.rotateCcwKeyCode -> ({ root, route, mode -> screen.startRotate(root, RotateDirection.CCW, mode, route) })
             else -> null
         }
     }
 
     /**
-     * Starts a gesture with [start], handing it the route that gets it past Touch lock. Under
-     * [GestureRoute.PAUSE_LOCK] the blocking is lifted first and comes back when no gesture is
-     * left (see [resumeTouchBlocking]), at once if this one didn't start. When that lifts it, the
-     * gesture starts [PAUSE_SETTLE_MS] later (see [PendingGesture]), so this returns true before
-     * knowing whether it will.
+     * Starts the gesture [keyCode] asks for with [start], handing it the route that gets it past
+     * Touch lock and the swipe mode to use. Under [GestureRoute.PAUSE_LOCK] the blocking is lifted
+     * first and comes back when no gesture is left (see [resumeTouchBlocking]), at once if this one
+     * didn't start. When that lifts it, the gesture starts [PAUSE_SETTLE_MS] later (see
+     * [PendingGesture]), so it isn't known until then whether it starts. That route runs the
+     * gesture in its Quick form, released right away: the key's UP can be lost while the pause
+     * rebuilds the input filter, so nothing waits for it. Otherwise the key holds the gesture
+     * until its UP ([heldGestureKey]). Either way the key's UP is consumed, as its DOWN was.
      */
-    private fun startGesture(rootNode: ScreenNode, start: (ScreenNode, GestureRoute) -> Boolean): Boolean {
-        // One gesture at a time, and the one waiting hasn't started yet to say it's busy.
-        if (pendingGesture != null) return false
-        retryableGesture = null
+    private fun startGesture(keyCode: Int, rootNode: ScreenNode, start: GestureStarter) {
         val route = GestureRoute.decide(
             locked = touchBlockingActive,
             setting = settings.lockedGestureRoute,
             injectorReady = injector.state.value == ShizukuState.READY
         )
+        val started = startGesture(rootNode, route, start)
+        if (started && route != GestureRoute.PAUSE_LOCK) heldGestureKey = keyCode else gestureKeyUpsToSwallow += keyCode
+    }
+
+    private fun startGesture(rootNode: ScreenNode, route: GestureRoute, start: GestureStarter): Boolean {
+        // One gesture at a time, and the one waiting hasn't started yet to say it's busy.
+        if (pendingGesture != null) return false
+        retryableGesture = null
+        val quick = route == GestureRoute.PAUSE_LOCK
         var paused = false
         if (route == GestureRoute.PAUSE_LOCK) {
             if (settings.lockedGestureRoute == LockedGestureRoute.SHIZUKU && !shizukuFallbackToastShown) {
@@ -1022,11 +1040,12 @@ class KeyPipeline(
         }
         if (paused) {
             // Started once the pause has settled; whether it starts isn't known until then.
-            pendingGesture = PendingGesture(start)
+            pendingGesture = PendingGesture(start, released = true)
             delayTimer.postDelayed(startPendingGesture, PAUSE_SETTLE_MS)
             return true
         }
-        val started = start(rootNode, route)
+        val started = start(rootNode, route, if (quick) SwipeMode.QUICK else settings.swipeMode)
+        if (started && quick) screen.endGesture()
         if (!started && !isGestureActive()) resumeTouchBlocking()
         return started
     }
@@ -1036,7 +1055,7 @@ class KeyPipeline(
         val gesture = pendingGesture ?: return
         pendingGesture = null
         val root = screen.activeRoot()
-        val started = root != null && gesture.start(root, GestureRoute.PAUSE_LOCK)
+        val started = root != null && gesture.start(root, GestureRoute.PAUSE_LOCK, SwipeMode.QUICK)
         root?.recycle()
         if (!started) {
             resumeTouchBlocking()
@@ -1073,7 +1092,7 @@ class KeyPipeline(
         val start = gestureStarterFor(event.keyCode) ?: return false
         if (event.action != KeyEvent.ACTION_DOWN) return false
         if (event.repeatCount > 0) return event.keyCode in gestureKeyUpsToSwallow
-        if (startGesture(rootNode, start)) heldGestureKey = event.keyCode else gestureKeyUpsToSwallow += event.keyCode
+        startGesture(event.keyCode, rootNode, start)
         return true
     }
 
@@ -1097,11 +1116,7 @@ class KeyPipeline(
             else -> return false
         }
         if (event.repeatCount == 0) {
-            if (startGesture(rootNode) { root, route -> screen.startSwipe(root, direction, settings.swipeMode, route) }) {
-                heldGestureKey = event.keyCode
-            } else {
-                gestureKeyUpsToSwallow += event.keyCode
-            }
+            startGesture(event.keyCode, rootNode) { root, route, mode -> screen.startSwipe(root, direction, mode, route) }
         }
         return true
     }

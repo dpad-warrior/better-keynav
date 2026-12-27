@@ -34,7 +34,7 @@ class LockedGestureRowTest {
         for (shizuku in ShizukuState.entries) {
             val row = lockedGestureRowState(withKey.copy(lockedGestureRoute = LockedGestureRoute.PAUSE_LOCK, shizukuState = shizuku))
 
-            assertEquals("The lock lifts during each gesture. A finger can get through then", row.description)
+            assertEquals("The lock lifts for each gesture, which always runs in Quick form. A finger can get through then", row.description)
             assertTrue(row.enabled)
             assertNull(row.warning)
         }

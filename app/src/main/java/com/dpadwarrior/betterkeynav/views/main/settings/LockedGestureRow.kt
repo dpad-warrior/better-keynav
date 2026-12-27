@@ -24,7 +24,7 @@ fun lockedGestureRowState(state: SettingsState): LockedGestureRowState = when {
     GESTURE_TARGETS.none { state.activeKeyBindings[it] != null } ->
         LockedGestureRowState("Set a gesture key first", enabled = false)
     state.lockedGestureRoute == LockedGestureRoute.PAUSE_LOCK ->
-        LockedGestureRowState("The lock lifts during each gesture. A finger can get through then")
+        LockedGestureRowState("The lock lifts for each gesture, which always runs in Quick form. A finger can get through then")
     else -> when (state.shizukuState) {
         ShizukuState.READY -> LockedGestureRowState(KEEP_LOCK_DESCRIPTION)
         ShizukuState.CONNECTING -> LockedGestureRowState(

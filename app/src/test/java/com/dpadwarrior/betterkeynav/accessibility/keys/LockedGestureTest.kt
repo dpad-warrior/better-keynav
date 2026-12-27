@@ -491,4 +491,144 @@ class LockedGestureTest {
         assertTrue(h.up(tap))
         assertLockWorksAgain()
     }
+
+    @Test
+    fun `under Pause lock a tap key taps and releases without waiting for its UP`() {
+        lock()
+
+        assertTrue(h.down(tap))
+        h.settle()
+
+        assertEquals(1, h.screen.taps)
+        assertEquals(1, h.screen.gestureEnds)
+        assertFalse(h.screen.gestureHeld)
+        // The UP never arrived: the gesture still ends and the lock comes back.
+        h.screen.finishGesture()
+        assertLockWorksAgain()
+    }
+
+    @Test
+    fun `under Pause lock a swipe is Quick even with the swipe mode on Hold, and needs no UP`() {
+        h.settings.swipeMode = SwipeMode.HOLD
+        lock()
+
+        h.down(up)
+        h.settle()
+
+        assertEquals(listOf(SwipeMode.QUICK), h.screen.swipeModes)
+        assertEquals(1, h.screen.gestureEnds)
+        h.screen.finishGesture()
+        assertLockWorksAgain()
+    }
+
+    @Test
+    fun `under Pause lock pinch and rotate are Quick even with the swipe mode on Hold`() {
+        h.settings.swipeMode = SwipeMode.HOLD
+        h.settings.pinchInKeyCode = KeyEvent.KEYCODE_G
+        h.settings.rotateCwKeyCode = KeyEvent.KEYCODE_H
+        lock()
+
+        h.press(KeyEvent.KEYCODE_G)
+        h.settle()
+        h.screen.finishGesture()
+        h.press(KeyEvent.KEYCODE_H)
+        h.settle()
+
+        assertEquals(listOf(SwipeMode.QUICK), h.screen.pinches.map { it.second })
+        assertEquals(listOf(SwipeMode.QUICK), h.screen.rotates.map { it.second })
+    }
+
+    @Test
+    fun `the swipe modifier under Pause lock swipes Quick even with the swipe mode on Hold`() {
+        h.settings.swipeTrigger = com.dpadwarrior.betterkeynav.accessibility.SwipeTrigger.MODIFIER
+        h.settings.swipeModifierKeyCode = KeyEvent.KEYCODE_Z
+        h.settings.swipeMode = SwipeMode.HOLD
+        lock()
+        h.down(KeyEvent.KEYCODE_Z)
+
+        h.down(KeyEvent.KEYCODE_DPAD_LEFT)
+        h.settle()
+
+        assertEquals(listOf(SwipeMode.QUICK), h.screen.swipeModes)
+        assertEquals(1, h.screen.gestureEnds)
+    }
+
+    @Test
+    fun `under Pause lock the key's repeats and UP are consumed, whenever they come`() {
+        lock()
+        h.down(tap)
+
+        assertTrue(h.repeat(tap, 1))
+        h.settle()
+        assertTrue(h.repeat(tap, 2))
+        assertTrue(h.up(tap))
+        // The UP was consumed once; the next one isn't expected.
+        assertFalse(h.up(tap))
+    }
+
+    @Test
+    fun `a Pause lock tap whose UP never came doesn't swallow the key's next UP`() {
+        lock()
+        h.down(tap)
+        h.settle()
+        h.screen.finishGesture()
+        // The UP went to the app during the filter rebuild and never reached the service.
+
+        h.screen.imeVisible = true
+        assertEquals(PASSED, h.press(tap))
+    }
+
+    @Test
+    fun `a retried Pause lock gesture runs Quick too`() {
+        h.settings.swipeMode = SwipeMode.HOLD
+        lock()
+        h.down(up)
+        h.settle()
+        h.screen.systemCancelGesture()
+        h.settle()
+
+        assertEquals(listOf(SwipeMode.QUICK, SwipeMode.QUICK), h.screen.swipeModes)
+        assertEquals(2, h.screen.gestureEnds)
+    }
+
+    @Test
+    fun `Keep lock with Shizuku ready still holds the gesture and honors Hold`() {
+        h.settings.lockedGestureRoute = LockedGestureRoute.SHIZUKU
+        h.settings.swipeMode = SwipeMode.HOLD
+        lock()
+
+        h.down(up)
+        assertEquals(listOf(SwipeMode.HOLD), h.screen.swipeModes)
+        assertTrue(h.screen.gestureHeld)
+        assertEquals(0, h.screen.gestureEnds)
+        h.up(up)
+
+        assertFalse(h.screen.gestureHeld)
+        assertEquals(1, h.screen.gestureEnds)
+    }
+
+    @Test
+    fun `Keep lock without Shizuku falls back to a Quick gesture`() {
+        h.settings.lockedGestureRoute = LockedGestureRoute.SHIZUKU
+        h.settings.swipeMode = SwipeMode.HOLD
+        h.shizuku.stopServer()
+        lock()
+
+        h.down(up)
+        h.settle()
+
+        assertEquals(listOf(SwipeMode.QUICK), h.screen.swipeModes)
+        assertEquals(1, h.screen.gestureEnds)
+    }
+
+    @Test
+    fun `without the lock a gesture still holds and honors Hold`() {
+        h.settings.swipeMode = SwipeMode.HOLD
+
+        h.down(up)
+
+        assertEquals(listOf(SwipeMode.HOLD), h.screen.swipeModes)
+        assertTrue(h.screen.gestureHeld)
+        assertEquals(0, h.screen.gestureEnds)
+    }
 }
