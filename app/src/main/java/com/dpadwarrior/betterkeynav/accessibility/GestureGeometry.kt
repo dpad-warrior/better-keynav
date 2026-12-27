@@ -255,6 +255,11 @@ class HeldPress(private val at: GesturePoint) : HeldSteps {
     override var isReleased = false
         private set
     private var lifted = false
+    // Android can't continue a stroke that's a single point (the continuation is cancelled and
+    // the finger never lifts in the app), so each held step nudges the finger 1px across and
+    // back, far below any touch slop.
+    private val nudged = GesturePoint(at.x + 1, at.y)
+    private var current = at
 
     override fun release() {
         isReleased = true
@@ -264,9 +269,11 @@ class HeldPress(private val at: GesturePoint) : HeldSteps {
         if (lifted) return null
         if (isReleased) {
             lifted = true
-            return GestureStep.Lift(listOf(at))
+            return GestureStep.Lift(listOf(current))
         }
-        return GestureStep.Move(listOf(listOf(at)))
+        val from = current
+        current = if (current == at) nudged else at
+        return GestureStep.Move(listOf(listOf(from, current)))
     }
 }
 

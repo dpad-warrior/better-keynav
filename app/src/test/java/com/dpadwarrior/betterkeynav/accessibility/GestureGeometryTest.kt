@@ -262,11 +262,15 @@ class HeldGestureTest {
         val at = GesturePoint(300, 400)
         val press = HeldPress(at)
 
-        assertEquals(GestureStep.Move(listOf(listOf(at))), press.next())
-        assertEquals(GestureStep.Move(listOf(listOf(at))), press.next())
+        val nudged = GesturePoint(at.x + 1, at.y)
+
+        // Each held step moves 1px across and back: a single-point stroke can't be continued.
+        assertEquals(GestureStep.Move(listOf(listOf(at, nudged))), press.next())
+        assertEquals(GestureStep.Move(listOf(listOf(nudged, at))), press.next())
+        assertEquals(GestureStep.Move(listOf(listOf(at, nudged))), press.next())
         press.release()
 
-        assertEquals(GestureStep.Lift(listOf(at)), press.next())
+        assertEquals(GestureStep.Lift(listOf(nudged)), press.next())
         assertNull(press.next())
     }
 }
