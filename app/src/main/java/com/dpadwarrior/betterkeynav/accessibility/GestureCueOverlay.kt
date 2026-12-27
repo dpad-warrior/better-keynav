@@ -18,15 +18,17 @@ import android.view.animation.LinearInterpolator
  * finger, that follows the stroke and fades when it lifts. A full-screen accessibility overlay that takes no
  * touches.
  *
- * The window is added the first time dots are needed and then stays, hidden between gestures,
- * until [release]. Adding a window blocks the main thread (about half a second on a slow
- * emulator), long enough for the accessibility service's key events to time out and pass to the
- * app, so it must not happen at every gesture.
+ * The window is added ahead of the first gesture ([prepare]) and then stays until [release],
+ * drawing no dots between gestures. Adding a window, and the first frame that sets up rendering,
+ * block the main thread (about half a second on a slow emulator): during a gesture that delays
+ * its key events and continued strokes, so a short tap reads as a long press. So the view stays
+ * visible and draws nothing when idle, rather than being hidden, and that first frame happens
+ * when the window is added.
  */
 class GestureCueOverlay(context: Context) {
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private val view = GestureCueView(context).apply { visibility = View.INVISIBLE }
+    private val view = GestureCueView(context)
     private var isAttached = false
     private var animator: ValueAnimator? = null
 
@@ -37,7 +39,6 @@ class GestureCueOverlay(context: Context) {
         if (!isAttached) return
         view.alpha = 1f
         view.moveTo(FloatArray(points.size * 2) { if (it % 2 == 0) points[it / 2].x.toFloat() else points[it / 2].y.toFloat() })
-        view.visibility = View.VISIBLE
     }
 
     /** The fingers move to [points] over [durationMs]. */
@@ -57,7 +58,7 @@ class GestureCueOverlay(context: Context) {
         }
     }
 
-    /** The fingers lift: the dots fade out, then the view is hidden (the window stays). */
+    /** The fingers lift: the dots fade out, then are cleared (the window stays). */
     fun lift() {
         if (!isAttached) return
         animator?.cancel()
@@ -66,7 +67,10 @@ class GestureCueOverlay(context: Context) {
             addUpdateListener { view.alpha = it.animatedValue as Float }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (view.alpha == 0f) view.visibility = View.INVISIBLE
+                    if (view.alpha == 0f) {
+                        view.moveTo(FloatArray(0))
+                        view.alpha = 1f
+                    }
                 }
             })
             start()
@@ -74,8 +78,8 @@ class GestureCueOverlay(context: Context) {
     }
 
     /**
-     * Adds the (still hidden) window ahead of the first gesture. addView blocks the main thread,
-     * which on a slow device delays the key events of the very gesture that needed it.
+     * Adds the window, with no dots, ahead of the first gesture, so adding it and drawing its first
+     * frame don't block the main thread during one (see the class doc).
      */
     fun prepare() = attach()
 
