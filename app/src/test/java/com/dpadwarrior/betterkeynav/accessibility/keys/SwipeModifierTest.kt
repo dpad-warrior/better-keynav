@@ -140,7 +140,7 @@ class SwipeModifierTest {
 
     @Test
     fun `a key that can't start a swipe is still kept from moving focus`() {
-        h.screen.canSwipe = false
+        h.screen.canStart = false
         h.down(modifier)
 
         assertTrue(h.down(KeyEvent.KEYCODE_DPAD_DOWN))
@@ -151,49 +151,15 @@ class SwipeModifierTest {
     }
 
     @Test
-    fun `no swipe while the keyboard is up`() {
-        h.screen.imeVisible = true
-        h.down(modifier)
-
-        assertEquals(PASSED, h.press(KeyEvent.KEYCODE_DPAD_RIGHT))
-
-        assertEquals(emptyList<SwipeDirection>(), h.screen.swipes)
-    }
-
-    @Test
-    fun `no swipe while touch lock is engaged`() {
+    fun `the modifier swipes while touch lock is engaged`() {
         h.settings.touchLockKeyCode = KeyEvent.KEYCODE_SPACE
         h.hold(KeyEvent.KEYCODE_SPACE)
         assertTrue(h.blocker.blocking)
         h.down(modifier)
 
-        assertEquals(PASSED, h.press(KeyEvent.KEYCODE_DPAD_RIGHT))
-
-        assertEquals(emptyList<SwipeDirection>(), h.screen.swipes)
-    }
-
-    @Test
-    fun `no swipe in Input Mode`() {
-        h.screen.root = window(textField(0, text = "hi").apply { focused = true })
-        h.press(KeyEvent.KEYCODE_ENTER)
-        assertTrue(h.banner.shown)
-        h.down(modifier)
-
-        assertEquals(PASSED, h.press(KeyEvent.KEYCODE_DPAD_RIGHT))
-
-        assertEquals(emptyList<SwipeDirection>(), h.screen.swipes)
-    }
-
-    @Test
-    fun `no swipe in Quick Jump, where the D-pad pages the hints`() {
-        h.settings.quickJumpKeyCode = KeyEvent.KEYCODE_M
-        h.press(KeyEvent.KEYCODE_M)
-        assertTrue(h.overlay.shown)
-        h.down(modifier)
-
         assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_DPAD_RIGHT))
 
-        assertEquals(emptyList<SwipeDirection>(), h.screen.swipes)
+        assertEquals(listOf(SwipeDirection.RIGHT), h.screen.swipes)
     }
 
     @Test

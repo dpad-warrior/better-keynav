@@ -1,6 +1,7 @@
 package com.dpadwarrior.betterkeynav.accessibility.keys
 
 import android.view.KeyEvent
+import com.dpadwarrior.betterkeynav.accessibility.GestureRoute
 import com.dpadwarrior.betterkeynav.accessibility.SwipeDirection
 import com.dpadwarrior.betterkeynav.accessibility.SwipeTrigger
 import org.junit.Assert.assertEquals
@@ -52,6 +53,21 @@ class LockscreenSafetyTest {
 
     private fun lockWithPasswordField(h: Harness) {
         h.screen.root = window(passwordField(), packageName = SYSTEM_UI)
+    }
+
+    @Test
+    fun `a System UI text field taking focus while touch lock is engaged gets every key, and starts no gesture`() {
+        val h = Harness().bindEverything()
+        h.hold(KeyEvent.KEYCODE_SPACE)
+        assertTrue(h.blocker.blocking)
+        lockWithPasswordField(h)
+        h.pipeline.onWindowStateChanged()
+        // Touch lock stays on over System UI; pressing the lock key itself would only unlock it.
+        h.settings.touchLockKeyCode = null
+
+        h.assertEverythingPassesThrough(expectBlocking = true)
+
+        assertEquals(emptyList<GestureRoute>(), h.screen.routes)
     }
 
     @Test

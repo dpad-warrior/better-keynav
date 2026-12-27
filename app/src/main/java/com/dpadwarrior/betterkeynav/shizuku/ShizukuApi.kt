@@ -8,6 +8,7 @@ import android.view.InputDevice
 import android.view.InputEvent
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import android.view.MotionEvent
 import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuBinderWrapper
 import rikka.shizuku.SystemServiceHelper
@@ -30,6 +31,9 @@ interface ShizukuApi {
 fun interface InputManagerConnection {
     /** Injects one key event. Throws if the call fails; a rejected event is only logged. */
     fun injectKey(downTime: Long, action: Int, keyCode: Int)
+
+    /** Injects one touch event. Throws if the call fails; a rejected event is only logged. */
+    fun injectMotion(event: MotionEvent) = Unit
 }
 
 class RealShizukuApi : ShizukuApi {
@@ -62,10 +66,15 @@ class RealShizukuApi : ShizukuApi {
         val injectInputEvent = inputManagerClass.getMethod(
             "injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType
         )
-        return InputManagerConnection { downTime, action, keyCode ->
-            val event = keyEvent(downTime, action, keyCode)
-            val injected = injectInputEvent.invoke(proxy, event, INJECT_INPUT_EVENT_MODE_ASYNC) as? Boolean
-            if (injected == false) Log.w("BetterKeyNav", "injectInputEvent rejected $event")
+        return object : InputManagerConnection {
+            override fun injectKey(downTime: Long, action: Int, keyCode: Int) = inject(keyEvent(downTime, action, keyCode))
+
+            override fun injectMotion(event: MotionEvent) = inject(event)
+
+            private fun inject(event: InputEvent) {
+                val injected = injectInputEvent.invoke(proxy, event, INJECT_INPUT_EVENT_MODE_ASYNC) as? Boolean
+                if (injected == false) Log.w("BetterKeyNav", "injectInputEvent rejected $event")
+            }
         }
     }
 

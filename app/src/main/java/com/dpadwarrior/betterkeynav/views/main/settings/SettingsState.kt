@@ -1,6 +1,7 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
+import com.dpadwarrior.betterkeynav.accessibility.LockedGestureRoute
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
 import com.dpadwarrior.betterkeynav.accessibility.SwipeMode
 import com.dpadwarrior.betterkeynav.accessibility.SwipeTrigger
@@ -21,6 +22,7 @@ data class SettingsState(
     val touchLockKeyCode: Int? = null,
     val touchLockAppFilterMode: AppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED,
     val touchLockAppList: Set<String> = emptySet(),
+    val lockedGestureRoute: LockedGestureRoute = LockedGestureRoute.PAUSE_LOCK,
     val swipeMode: SwipeMode = SwipeMode.HOLD,
     val showGestureCue: Boolean = true,
     val swipeTrigger: SwipeTrigger = SwipeTrigger.DEDICATED,

@@ -4,8 +4,12 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.dpadwarrior.betterkeynav.BuildConfig
 import kotlin.math.abs
@@ -18,11 +22,17 @@ import kotlin.math.abs
  *
  * The dots show when [showCue] says so at a gesture's start; off, the overlay is never created.
  *
+ * Each gesture goes out one of two ways, chosen by its caller with a [GestureRoute]: dispatched
+ * through the accessibility service, or, for [GestureRoute.SHIZUKU_INJECT], played as touch events
+ * through [motionInjector], which Touch lock doesn't capture. Both play the same steps with the
+ * same timing.
+ *
  * [onDone] runs once when a gesture ends: completed, cancelled, or failed to dispatch.
  */
 class GestureDispatcher(
     private val service: AccessibilityService,
-    private val showCue: () -> Boolean = { true }
+    private val showCue: () -> Boolean = { true },
+    private val motionInjector: MotionInjector? = null
 ) {
 
     private val cue by lazy { GestureCueOverlay(service) }
@@ -40,46 +50,68 @@ class GestureDispatcher(
     private var startedMs = 0L
     private var cueOn = true
 
+    // Injected gestures: the touch events of what's been played, and when they're due. Callbacks
+    // are tagged with [motionToken] so a gesture that ends can drop the ones still waiting.
+    private var injecting = false
+    private var plan = MotionPlan()
+    private var downTime = 0L
+    private var segmentCount = 0
+    private val handler = Handler(Looper.getMainLooper())
+    private val motionToken = Any()
+
     /** Whether a gesture is in progress. */
     val isBusy: Boolean get() = steps != null
 
     /** Whether a held gesture is in progress and not yet released. */
     val isHeld: Boolean get() = steps?.isReleased == false
 
-    fun tap(node: AccessibilityNodeInfo, onDone: () -> Unit = {}) = tap(node.screenBounds(), onDone)
+    fun tap(node: AccessibilityNodeInfo, onDone: () -> Unit = {}, route: GestureRoute = GestureRoute.NORMAL) =
+        tap(node.screenBounds(), onDone, route)
 
     /** Taps the centre of the on-screen part of [bounds]: a press released right away. */
-    fun tap(bounds: GestureBounds, onDone: () -> Unit = {}): Boolean {
-        if (!startPress(bounds, onDone)) return false
+    fun tap(bounds: GestureBounds, onDone: () -> Unit = {}, route: GestureRoute = GestureRoute.NORMAL): Boolean {
+        if (!startPress(bounds, onDone, route)) return false
         release()
         return true
     }
 
-    fun startPress(node: AccessibilityNodeInfo, onDone: () -> Unit = {}) = startPress(node.screenBounds(), onDone)
+    fun startPress(node: AccessibilityNodeInfo, onDone: () -> Unit = {}, route: GestureRoute = GestureRoute.NORMAL) =
+        startPress(node.screenBounds(), onDone, route)
 
     /**
      * Puts a finger down at the centre of the on-screen part of [bounds] and keeps it there until
      * [release], so a quick press is a tap and a long one is a long press. False if busy or it's
      * off screen.
      */
-    fun startPress(bounds: GestureBounds, onDone: () -> Unit = {}): Boolean {
+    fun startPress(bounds: GestureBounds, onDone: () -> Unit = {}, route: GestureRoute = GestureRoute.NORMAL): Boolean {
         if (isBusy) return false
         val metrics = service.resources.displayMetrics
         val point = TapGeometry.tapPoint(bounds, metrics.widthPixels, metrics.heightPixels)
         if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "Press: bounds=$bounds point=$point")
         if (point == null) return false
-        return begin(HeldPress(point), "Press", onDone, quick = false, firstMoveMs = MIN_PRESS_MS, moveMs = PRESS_SEGMENT_MS, liftMs = PRESS_LIFT_MS)
+        return begin(HeldPress(point), "Press", onDone, route, quick = false, firstMoveMs = MIN_PRESS_MS, moveMs = PRESS_SEGMENT_MS, liftMs = PRESS_LIFT_MS)
     }
 
-    fun startSwipe(node: AccessibilityNodeInfo, direction: SwipeDirection, mode: SwipeMode, onDone: () -> Unit = {}) =
-        startSwipe(node.screenBounds(), direction, mode, onDone)
+    fun startSwipe(
+        node: AccessibilityNodeInfo,
+        direction: SwipeDirection,
+        mode: SwipeMode,
+        onDone: () -> Unit = {},
+        route: GestureRoute = GestureRoute.NORMAL
+    ) = startSwipe(node.screenBounds(), direction, mode, onDone, route)
 
     /**
      * Swipes in [direction] from inside [bounds] (see [SwipeGeometry.computeSwipe]). In
      * [SwipeMode.HOLD] the finger keeps moving until [release] or the edge of the screen; in
      * [SwipeMode.QUICK] it does one fixed swipe. False if busy or there's no room.
      */
-    fun startSwipe(bounds: GestureBounds, direction: SwipeDirection, mode: SwipeMode, onDone: () -> Unit = {}): Boolean {
+    fun startSwipe(
+        bounds: GestureBounds,
+        direction: SwipeDirection,
+        mode: SwipeMode,
+        onDone: () -> Unit = {},
+        route: GestureRoute = GestureRoute.NORMAL
+    ): Boolean {
         if (isBusy) return false
         val metrics = service.resources.displayMetrics
         val path = SwipeGeometry.computeSwipe(
@@ -96,11 +128,16 @@ class GestureDispatcher(
             val minDistance = (MIN_SWIPE_DISTANCE_DP * metrics.density).toInt()
             HeldSwipe(path, step, minDistance)
         }
-        return begin(held.asSteps(), "Swipe $direction", onDone, quick, moveMs = if (quick) QUICK_SWIPE_MS else SEGMENT_MS)
+        return begin(held.asSteps(), "Swipe $direction", onDone, route, quick, moveMs = if (quick) QUICK_SWIPE_MS else SEGMENT_MS)
     }
 
-    fun startPinch(node: AccessibilityNodeInfo, direction: PinchDirection, mode: SwipeMode, onDone: () -> Unit = {}) =
-        startPinch(node.screenBounds(), direction, mode, onDone)
+    fun startPinch(
+        node: AccessibilityNodeInfo,
+        direction: PinchDirection,
+        mode: SwipeMode,
+        onDone: () -> Unit = {},
+        route: GestureRoute = GestureRoute.NORMAL
+    ) = startPinch(node.screenBounds(), direction, mode, onDone, route)
 
     /**
      * Two fingers on either side of the centre of [bounds] spread ([PinchDirection.OUT]) or close
@@ -108,7 +145,13 @@ class GestureDispatcher(
      * until [release] or the end; in [SwipeMode.QUICK] they do it all at once. False if busy or
      * there's no room.
      */
-    fun startPinch(bounds: GestureBounds, direction: PinchDirection, mode: SwipeMode, onDone: () -> Unit = {}): Boolean {
+    fun startPinch(
+        bounds: GestureBounds,
+        direction: PinchDirection,
+        mode: SwipeMode,
+        onDone: () -> Unit = {},
+        route: GestureRoute = GestureRoute.NORMAL
+    ): Boolean {
         if (isBusy) return false
         val metrics = service.resources.displayMetrics
         val span = PinchGeometry.computePinch(bounds, metrics.widthPixels, metrics.heightPixels, metrics.density)
@@ -122,18 +165,29 @@ class GestureDispatcher(
             minProgress = if (quick) 1f else MIN_PINCH_DP * metrics.density / total
         )
         if (quick) held.release()
-        return begin(held, "Pinch $direction", onDone, quick, moveMs = if (quick) QUICK_PINCH_MS else SEGMENT_MS)
+        return begin(held, "Pinch $direction", onDone, route, quick, moveMs = if (quick) QUICK_PINCH_MS else SEGMENT_MS)
     }
 
-    fun startRotate(node: AccessibilityNodeInfo, direction: RotateDirection, mode: SwipeMode, onDone: () -> Unit = {}) =
-        startRotate(node.screenBounds(), direction, mode, onDone)
+    fun startRotate(
+        node: AccessibilityNodeInfo,
+        direction: RotateDirection,
+        mode: SwipeMode,
+        onDone: () -> Unit = {},
+        route: GestureRoute = GestureRoute.NORMAL
+    ) = startRotate(node.screenBounds(), direction, mode, onDone, route)
 
     /**
      * Two fingers on either side of the centre of [bounds] turn [direction] around it (see
      * [RotateGeometry.computeRotate]). In [SwipeMode.HOLD] they keep turning until [release] or a
      * full turn; in [SwipeMode.QUICK] they turn a quarter. False if busy or there's no room.
      */
-    fun startRotate(bounds: GestureBounds, direction: RotateDirection, mode: SwipeMode, onDone: () -> Unit = {}): Boolean {
+    fun startRotate(
+        bounds: GestureBounds,
+        direction: RotateDirection,
+        mode: SwipeMode,
+        onDone: () -> Unit = {},
+        route: GestureRoute = GestureRoute.NORMAL
+    ): Boolean {
         if (isBusy) return false
         val metrics = service.resources.displayMetrics
         val circle = RotateGeometry.computeRotate(bounds, metrics.widthPixels, metrics.heightPixels, metrics.density)
@@ -148,7 +202,7 @@ class GestureDispatcher(
             maxChordProgress = ROTATE_CHORD_DEGREES / totalDegrees
         )
         if (quick) held.release()
-        return begin(held, "Rotate $direction", onDone, quick, moveMs = if (quick) QUICK_ROTATE_MS else SEGMENT_MS)
+        return begin(held, "Rotate $direction", onDone, route, quick, moveMs = if (quick) QUICK_ROTATE_MS else SEGMENT_MS)
     }
 
     /** Stops a held gesture: the fingers hold still, then lift. */
@@ -160,12 +214,16 @@ class GestureDispatcher(
         gesture: HeldSteps,
         label: String,
         onDone: () -> Unit,
+        route: GestureRoute,
         quick: Boolean,
         moveMs: Long,
         firstMoveMs: Long = moveMs,
         liftMs: Long = LIFT_HOLD_MS
     ): Boolean {
         this.onDone = onDone
+        injecting = route == GestureRoute.SHIZUKU_INJECT
+        plan = MotionPlan()
+        segmentCount = 0
         this.label = label
         this.quick = quick
         this.moveMs = moveMs
@@ -190,21 +248,20 @@ class GestureDispatcher(
             finish()
             return false
         }
-        val first = lastStrokes.isEmpty()
+        val first = segmentCount++ == 0
         val moveDuration = if (first) firstMoveMs else moveMs
+        if (step is GestureStep.Move && cueOn) {
+            if (first) cue.down(step.from)
+            cue.moveTo(step.to, moveDuration)
+        }
+        if (injecting) return play(step, moveDuration)
         val strokes = when (step) {
-            is GestureStep.Move -> {
-                if (cueOn) {
-                    if (first) cue.down(step.from)
-                    cue.moveTo(step.to, moveDuration)
-                }
-                // A quick gesture lifts at speed at the end, so the content flings.
-                step.paths.mapIndexed { i, points ->
-                    stroke(i, Path().apply {
-                        moveTo(points.first().x.toFloat(), points.first().y.toFloat())
-                        for (p in points.drop(1)) lineTo(p.x.toFloat(), p.y.toFloat())
-                    }, moveDuration, !quick)
-                }
+            // A quick gesture lifts at speed at the end, so the content flings.
+            is GestureStep.Move -> step.paths.mapIndexed { i, points ->
+                stroke(i, Path().apply {
+                    moveTo(points.first().x.toFloat(), points.first().y.toFloat())
+                    for (p in points.drop(1)) lineTo(p.x.toFloat(), p.y.toFloat())
+                }, moveDuration, !quick)
             }
             is GestureStep.Lift -> step.at.mapIndexed { i, p ->
                 stroke(i, Path().apply { moveTo(p.x.toFloat(), p.y.toFloat()) }, liftMs, false)
@@ -214,6 +271,57 @@ class GestureDispatcher(
         return dispatch(strokes) {
             if (step is GestureStep.Lift || quick) finish() else dispatchNextSegment()
         }
+    }
+
+    /**
+     * Plays [step] as touch events: the ones due now go out at once, the rest on the main thread's
+     * clock, then the next segment (or the end) after the step's duration. False if the first
+     * events can't be delivered, in which case the gesture is over.
+     */
+    private fun play(step: GestureStep, moveDuration: Long): Boolean {
+        val frames = when (step) {
+            is GestureStep.Move -> plan.move(step, moveDuration, lift = quick)
+            is GestureStep.Lift -> plan.lift(step.at, liftMs)
+        }
+        val base = SystemClock.uptimeMillis()
+        for (frame in frames) {
+            if (frame.atMs == 0L) {
+                if (!inject(frame)) return false
+            } else {
+                handler.postAtTime({ inject(frame) }, motionToken, base + frame.atMs)
+            }
+        }
+        val duration = if (step is GestureStep.Move) moveDuration else liftMs
+        handler.postAtTime({
+            if (step is GestureStep.Lift || quick) finish() else dispatchNextSegment()
+        }, motionToken, base + duration)
+        return true
+    }
+
+    private fun inject(frame: MotionFrame): Boolean {
+        val injector = motionInjector
+        if (injector == null) {
+            abortInjection()
+            return false
+        }
+        val now = SystemClock.uptimeMillis()
+        if (frame.action == MotionAction.DOWN) downTime = now
+        val event = frame.toMotionEvent(downTime, now)
+        if (injector.injectMotion(event)) return true
+        event.recycle()
+        if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "$label not injected")
+        abortInjection()
+        return false
+    }
+
+    /** Ends an injected gesture that can't go on: whatever is down is cancelled. */
+    private fun abortInjection() {
+        handler.removeCallbacksAndMessages(motionToken)
+        for (frame in plan.cancel()) {
+            val event = frame.toMotionEvent(downTime, SystemClock.uptimeMillis())
+            if (motionInjector?.injectMotion(event) != true) event.recycle()
+        }
+        finish()
     }
 
     /** Finger [index]'s next stroke: a new one, or the continuation of its last. */
@@ -240,6 +348,7 @@ class GestureDispatcher(
     }
 
     private fun finish() {
+        handler.removeCallbacksAndMessages(motionToken)
         steps = null
         if (cueOn) cue.lift()
         val done = onDone
@@ -288,4 +397,54 @@ class GestureDispatcher(
         // Still time before lifting, so the release has no velocity and the content doesn't fling.
         const val LIFT_HOLD_MS = 100L
     }
+}
+
+/** The default display; injected touches go to it, as the accessibility path's do. */
+private const val DEFAULT_DISPLAY_ID = 0
+
+// MotionEvent.setDisplayId is hidden. Without it the event has no display and the system picks one.
+private val setDisplayId by lazy {
+    try {
+        MotionEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
+    } catch (e: ReflectiveOperationException) {
+        null
+    }
+}
+
+/** The touchscreen event [this] describes: fingers in contact, finger id = index. */
+private fun MotionFrame.toMotionEvent(downTime: Long, eventTime: Long): MotionEvent {
+    val properties = Array(pointers.size) {
+        MotionEvent.PointerProperties().apply {
+            id = it
+            toolType = MotionEvent.TOOL_TYPE_FINGER
+        }
+    }
+    val coords = Array(pointers.size) {
+        MotionEvent.PointerCoords().apply {
+            x = pointers[it].x.toFloat()
+            y = pointers[it].y.toFloat()
+            pressure = 1f
+            size = 1f
+        }
+    }
+    val code = when (action) {
+        MotionAction.DOWN -> MotionEvent.ACTION_DOWN
+        MotionAction.POINTER_DOWN ->
+            MotionEvent.ACTION_POINTER_DOWN or (actionIndex shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        MotionAction.MOVE -> MotionEvent.ACTION_MOVE
+        MotionAction.POINTER_UP ->
+            MotionEvent.ACTION_POINTER_UP or (actionIndex shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        MotionAction.UP -> MotionEvent.ACTION_UP
+        MotionAction.CANCEL -> MotionEvent.ACTION_CANCEL
+    }
+    val event = MotionEvent.obtain(
+        downTime, eventTime, code, pointers.size, properties, coords,
+        0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0
+    )
+    try {
+        setDisplayId?.invoke(event, DEFAULT_DISPLAY_ID)
+    } catch (e: ReflectiveOperationException) {
+        // Left to the system.
+    }
+    return event
 }

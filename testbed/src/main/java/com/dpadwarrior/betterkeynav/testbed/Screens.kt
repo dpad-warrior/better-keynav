@@ -191,6 +191,10 @@ private fun button(context: Context, name: String) = Button(context).apply {
     minHeight = 0
     minimumHeight = 0
     setOnClickListener { report("click $name") }
+    setOnLongClickListener {
+        report("longclick $name")
+        true
+    }
 }
 
 private fun field(context: Context, name: String, multiLine: Boolean) = EditText(context).apply {

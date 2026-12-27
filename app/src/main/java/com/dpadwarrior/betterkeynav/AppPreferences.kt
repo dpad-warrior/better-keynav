@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
+import com.dpadwarrior.betterkeynav.accessibility.LockedGestureRoute
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
 import com.dpadwarrior.betterkeynav.accessibility.SwipeMode
 import com.dpadwarrior.betterkeynav.accessibility.SwipeTrigger
@@ -56,6 +57,7 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
     private val TOUCH_LOCK_KEY_CODE = intPreferencesKey("touch_lock_key_code")
     private val TOUCH_LOCK_APP_FILTER_MODE = stringPreferencesKey("touch_lock_app_filter_mode")
     private val TOUCH_LOCK_APP_LIST = stringSetPreferencesKey("touch_lock_app_list")
+    private val LOCKED_GESTURE_ROUTE = stringPreferencesKey("locked_gesture_route")
     private val SWIPE_MODE = stringPreferencesKey("swipe_mode")
     private val SWIPE_TRIGGER = stringPreferencesKey("swipe_trigger")
     private val SWIPE_MODE_KEY_CODE = intPreferencesKey("swipe_mode_key_code")
@@ -128,6 +130,12 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     val touchLockKeyCode: Flow<Int?> =
         dataStore.data.map { prefs -> prefs[TOUCH_LOCK_KEY_CODE]?.takeIf { it != NO_BINDING } }
+
+    val lockedGestureRoute: Flow<LockedGestureRoute> =
+        dataStore.data.map { prefs ->
+            prefs[LOCKED_GESTURE_ROUTE]?.let { stored -> LockedGestureRoute.entries.firstOrNull { it.name == stored } }
+                ?: LockedGestureRoute.PAUSE_LOCK
+        }
 
     val swipeMode: Flow<SwipeMode> =
         dataStore.data.map { prefs ->
@@ -257,6 +265,10 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setTouchLockKeyCode(keyCode: Int?) {
         dataStore.edit { prefs -> prefs[TOUCH_LOCK_KEY_CODE] = keyCode ?: NO_BINDING }
+    }
+
+    suspend fun setLockedGestureRoute(route: LockedGestureRoute) {
+        dataStore.edit { prefs -> prefs[LOCKED_GESTURE_ROUTE] = route.name }
     }
 
     suspend fun setSwipeMode(mode: SwipeMode) {

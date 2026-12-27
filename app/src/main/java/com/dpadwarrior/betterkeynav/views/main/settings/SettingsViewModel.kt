@@ -50,6 +50,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         state.copy(clickModifierKeyCode = clickModifierKeyCode)
     }.combine(prefs.touchLockKeyCode) { state, touchLockKeyCode ->
         state.copy(touchLockKeyCode = touchLockKeyCode)
+    }.combine(prefs.lockedGestureRoute) { state, route ->
+        state.copy(lockedGestureRoute = route)
     }.combine(prefs.swipeMode) { state, swipeMode ->
         state.copy(swipeMode = swipeMode)
     }.combine(prefs.showGestureCue) { state, showGestureCue ->
@@ -128,6 +130,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             is SettingsAction.SetScrollTallFocus -> launch { prefs.setScrollTallFocusEnabled(action.enabled) }
             is SettingsAction.SetDpadMode -> launch { prefs.setDpadModeEnabled(action.enabled) }
             is SettingsAction.SetHintStyle -> setQuickJumpHintStyle(action.style)
+            is SettingsAction.SetLockedGestureRoute -> launch { prefs.setLockedGestureRoute(action.route) }
             is SettingsAction.SetSwipeMode -> launch { prefs.setSwipeMode(action.mode) }
             is SettingsAction.SetShowGestureCue -> launch { prefs.setShowGestureCue(action.show) }
             is SettingsAction.SetSwipeTrigger -> launch { prefs.setSwipeTrigger(action.trigger) }

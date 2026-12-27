@@ -44,7 +44,11 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
 
     private val pipeline by lazy {
         KeyPipeline(
-            screen = ServiceKeyScreen(this, showGestureCue::get),
+            screen = ServiceKeyScreen(
+                this,
+                showGestureCue::get,
+                (application as BetterKeyNav).shizukuKeyInjector
+            ),
             settings = settings,
             keyboard = AndroidKeyboard,
             injector = (application as BetterKeyNav).shizukuKeyInjector,
@@ -202,6 +206,7 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
             settings.touchLockAppList = it
             pipeline.onTouchLockFilterChanged()
         } }
+        serviceScope.launch { prefs.lockedGestureRoute.collect { settings.lockedGestureRoute = it } }
         serviceScope.launch { prefs.touchLockKeyCode.collect { keyCode ->
             val changed = keyCode != settings.touchLockKeyCode
             settings.touchLockKeyCode = keyCode

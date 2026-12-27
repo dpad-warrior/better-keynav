@@ -2,6 +2,7 @@ package com.dpadwarrior.betterkeynav.accessibility.keys
 
 import android.accessibilityservice.AccessibilityService
 import android.view.KeyEvent
+import com.dpadwarrior.betterkeynav.accessibility.GestureRoute
 import com.dpadwarrior.betterkeynav.accessibility.HintOverlay
 import com.dpadwarrior.betterkeynav.accessibility.InputModeBanner
 import com.dpadwarrior.betterkeynav.accessibility.KeyInput
@@ -162,11 +163,15 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
 
     val swipeModes = mutableListOf<SwipeMode>()
 
-    /** False when there's no room to swipe. */
-    var canSwipe = true
+    /** False when there's no room to start a gesture, whatever kind. */
+    var canStart = true
 
-    override fun startSwipe(root: ScreenNode, direction: SwipeDirection, mode: SwipeMode): Boolean {
-        if (!canSwipe) return false
+    /** The route each gesture was started with, in order, whatever kind it was. */
+    val routes = mutableListOf<GestureRoute>()
+
+    override fun startSwipe(root: ScreenNode, direction: SwipeDirection, mode: SwipeMode, route: GestureRoute): Boolean {
+        if (!canStart) return false
+        routes += route
         swipes += direction
         swipeModes += mode
         gestureHeld = true
@@ -181,14 +186,18 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
     /** Taps (presses) started. */
     var taps = 0
 
-    override fun startPinch(root: ScreenNode, direction: PinchDirection, mode: SwipeMode): Boolean {
+    override fun startPinch(root: ScreenNode, direction: PinchDirection, mode: SwipeMode, route: GestureRoute): Boolean {
+        if (!canStart) return false
+        routes += route
         pinches += direction to mode
         gestureHeld = true
         gestureActive = true
         return true
     }
 
-    override fun startRotate(root: ScreenNode, direction: RotateDirection, mode: SwipeMode): Boolean {
+    override fun startRotate(root: ScreenNode, direction: RotateDirection, mode: SwipeMode, route: GestureRoute): Boolean {
+        if (!canStart) return false
+        routes += route
         rotates += direction to mode
         gestureHeld = true
         gestureActive = true
@@ -200,16 +209,21 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
 
     override fun isGestureActive() = gestureActive
 
-    /** The gesture's last stroke is done. */
+    override var onGesturesIdle: () -> Unit = {}
+
+    /** The gesture's last stroke is done, or it was cancelled. */
     fun finishGesture() {
         gestureActive = false
+        onGesturesIdle()
     }
 
     override fun settleGesture() {
         settles++
     }
 
-    override fun startTap(root: ScreenNode): Boolean {
+    override fun startTap(root: ScreenNode, route: GestureRoute): Boolean {
+        if (!canStart) return false
+        routes += route
         taps++
         gestureHeld = true
         gestureActive = true
@@ -219,10 +233,11 @@ class FakeScreen(var root: FakeNode?) : KeyScreen {
     /** How many times the app being turned off cancelled the gestures. */
     var gestureCancels = 0
 
+    // Like the real one: a held gesture lifts over a moment, so it stays active (and the lock
+    // paused) until the test calls finishGesture().
     override fun cancelGestures() {
         gestureCancels++
         gestureHeld = false
-        gestureActive = false
     }
 
     override fun endGesture() {
@@ -513,13 +528,13 @@ class Harness(root: FakeNode = window(button(0), button(1), button(2))) {
     )
 
     /** Every bound key reaches the app, and BetterKeyNav does nothing. */
-    fun assertEverythingPassesThrough() {
+    fun assertEverythingPassesThrough(expectBlocking: Boolean = false) {
         for (key in boundKeys) assertEquals("key $key", PASSED, hold(key))
         assertEquals(emptyList<Injected>(), shizuku.injected)
         assertEquals(emptyList<Int>(), screen.globalActions)
         assertEquals(false, overlay.shown)
         assertEquals(false, banner.shown)
-        assertEquals(false, blocker.blocking)
+        assertEquals(expectBlocking, blocker.blocking)
         assertEquals(emptyList<SwipeDirection>(), screen.swipes)
         assertEquals(emptyList<Pair<PinchDirection, SwipeMode>>(), screen.pinches)
         assertEquals(emptyList<Pair<RotateDirection, SwipeMode>>(), screen.rotates)

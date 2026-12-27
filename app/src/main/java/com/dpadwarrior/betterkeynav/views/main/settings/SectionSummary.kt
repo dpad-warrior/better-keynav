@@ -9,7 +9,7 @@ import com.dpadwarrior.betterkeynav.shizuku.ShizukuState
  */
 data class SectionSummary(val state: String, val conflict: String?)
 
-private val GESTURE_TARGETS = listOf(
+internal val GESTURE_TARGETS = listOf(
     KeyBindingTarget.SWIPE_MODE,
     KeyBindingTarget.SWIPE_MODIFIER,
     KeyBindingTarget.TAP,

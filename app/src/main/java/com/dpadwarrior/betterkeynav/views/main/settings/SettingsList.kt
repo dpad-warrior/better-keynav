@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,16 @@ fun SettingsList(
     var editing by remember { mutableStateOf<KeyBindingTarget?>(null) }
     val onEdit: (KeyBindingTarget) -> Unit = { editing = it }
     val dimmed = !state.appEnabled
+
+    // The grant row can vanish under focus (granted, or the choice flipped): focus moves to the row above.
+    val showGrant = lockedGestureRowState(state).showGrant
+    var grantShown by remember { mutableStateOf(showGrant) }
+    LaunchedEffect(showGrant) {
+        if (grantShown && !showGrant && stops.lastFocused == FocusStop.GRANT_SHIZUKU) {
+            stops.request(FocusStop.LOCKED_GESTURE_ROUTE)
+        }
+        grantShown = showGrant
+    }
 
     Column {
         SettingsSection(title = "Quick Jump") {
@@ -149,6 +160,39 @@ fun SettingsList(
                     onClick = { onAction(SettingsAction.OpenAppFilter(AppFilterFeature.TOUCH_LOCK)) },
                     dimmed = dimmed
                 )
+            }
+            val route = lockedGestureRowState(state)
+            row {
+                SettingRow(
+                    stop = FocusStop.LOCKED_GESTURE_ROUTE,
+                    stops = stops,
+                    title = "Gesture keys while locked",
+                    description = route.description,
+                    warning = route.warning,
+                    onClick = { onAction(SettingsAction.SetLockedGestureRoute(state.lockedGestureRoute.other)) },
+                    dimmed = dimmed,
+                    enabled = route.enabled
+                ) {
+                    Text(
+                        text = state.lockedGestureRoute.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            if (route.showGrant) {
+                row {
+                    SettingRow(
+                        stop = FocusStop.GRANT_SHIZUKU,
+                        stops = stops,
+                        title = "Grant Shizuku access",
+                        description = "Lets gestures keep the lock on",
+                        onClick = { onAction(SettingsAction.RequestShizukuPermission) },
+                        dimmed = dimmed
+                    ) {
+                        Text("Grant", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
             }
         }
 

@@ -91,28 +91,29 @@ interface KeyScreen {
      * [SwipeMode.HOLD] it keeps moving until [endGesture] or the edge of the screen, in
      * [SwipeMode.QUICK] it does one fixed swipe and [endGesture] has nothing to stop.
      * Returns false if nothing was dispatched (no focused element, no usable area, another
-     * gesture still held).
+     * gesture still held). [route] says how it's delivered; the screen only tells
+     * [GestureRoute.SHIZUKU_INJECT] from the rest, pausing Touch lock is the caller's.
      */
-    fun startSwipe(root: ScreenNode, direction: SwipeDirection, mode: SwipeMode): Boolean
+    fun startSwipe(root: ScreenNode, direction: SwipeDirection, mode: SwipeMode, route: GestureRoute): Boolean
 
     /**
      * Puts two fingers on either side of the focused element's centre and pinches them [direction],
      * held or quick like [startSwipe]. Returns false if nothing was dispatched.
      */
-    fun startPinch(root: ScreenNode, direction: PinchDirection, mode: SwipeMode): Boolean
+    fun startPinch(root: ScreenNode, direction: PinchDirection, mode: SwipeMode, route: GestureRoute): Boolean
 
     /**
      * Puts two fingers on either side of the focused element's centre and turns them [direction]
      * around it, held or quick like [startSwipe]. Returns false if nothing was dispatched.
      */
-    fun startRotate(root: ScreenNode, direction: RotateDirection, mode: SwipeMode): Boolean
+    fun startRotate(root: ScreenNode, direction: RotateDirection, mode: SwipeMode, route: GestureRoute): Boolean
 
     /**
      * Puts a finger down on the centre of the focused element under [root] and keeps it there
      * until [endGesture]: a quick press is a tap, a long one a long press. Returns false if
      * nothing was dispatched (no focused element, element off screen, a gesture still held).
      */
-    fun startTap(root: ScreenNode): Boolean
+    fun startTap(root: ScreenNode, route: GestureRoute): Boolean
 
     /** Ends the held gesture: the fingers stop and lift. */
     fun endGesture()
@@ -122,6 +123,12 @@ interface KeyScreen {
 
     /** True while a gesture is being dispatched, or one is queued to run once it finishes. */
     fun isGestureActive(): Boolean
+
+    /**
+     * Runs whenever no gesture is running or queued any more, however the last one ended
+     * (completed, cancelled, failed, dropped). May run more than once for one gesture.
+     */
+    var onGesturesIdle: () -> Unit
 
     /**
      * Puts focus back now if a finished gesture left that waiting, so a key that moves focus
@@ -199,6 +206,9 @@ interface KeySettings {
     val touchLockKeyCode: Int?
     val touchLockAppFilterMode: AppFilterMode
     val touchLockAppList: Set<String>
+
+    /** How gesture keys get past Touch lock. */
+    val lockedGestureRoute: LockedGestureRoute
     val swipeMode: SwipeMode
     val swipeTrigger: SwipeTrigger
     val swipeModeKeyCode: Int?
@@ -237,6 +247,7 @@ class MutableKeySettings(private val capturingKey: () -> Boolean = { false }) : 
     @Volatile override var touchLockKeyCode: Int? = null
     @Volatile override var touchLockAppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED
     @Volatile override var touchLockAppList: Set<String> = emptySet()
+    @Volatile override var lockedGestureRoute = LockedGestureRoute.PAUSE_LOCK
     @Volatile override var swipeMode = SwipeMode.HOLD
     @Volatile override var swipeTrigger = SwipeTrigger.DEDICATED
     @Volatile override var swipeModeKeyCode: Int? = null

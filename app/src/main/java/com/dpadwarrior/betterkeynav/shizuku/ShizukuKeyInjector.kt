@@ -5,7 +5,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
+import android.view.MotionEvent
 import com.dpadwarrior.betterkeynav.accessibility.KeyInjector
+import com.dpadwarrior.betterkeynav.accessibility.MotionInjector
 import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -40,7 +42,7 @@ class ShizukuKeyInjector(
     private val injectionExecutor: Executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "dpad-key-injection").apply { isDaemon = true }
     },
-) : KeyInjector {
+) : KeyInjector, MotionInjector {
 
     private val requestCode = 5721
 
@@ -81,22 +83,39 @@ class ShizukuKeyInjector(
      * Queues a key down+up for [keyCode]. Returns false, without queueing anything, when Shizuku
      * isn't ready - callers decide what an undeliverable key means.
      */
-    override fun sendKeyEvent(keyCode: Int): Boolean {
+    override fun sendKeyEvent(keyCode: Int): Boolean = inject {
+        val downTime = SystemClock.uptimeMillis()
+        injectKey(downTime, KeyEvent.ACTION_DOWN, keyCode)
+        injectKey(downTime, KeyEvent.ACTION_UP, keyCode)
+    }
+
+    override val ready: Boolean get() = handle != null
+
+    /**
+     * Queues [event] for injection and recycles it afterwards. Returns false, without queueing
+     * anything (the event is left to the caller), when Shizuku isn't ready.
+     */
+    override fun injectMotion(event: MotionEvent): Boolean = inject(onDone = event::recycle) {
+        injectMotion(event)
+    }
+
+    /** Runs [block] on the injection thread; a failure drops the connection so the state shows it. */
+    private fun inject(onDone: () -> Unit = {}, block: InputManagerConnection.() -> Unit): Boolean {
         val current = handle ?: return false
         injectionExecutor.execute {
             try {
-                val downTime = SystemClock.uptimeMillis()
-                current.injectKey(downTime, KeyEvent.ACTION_DOWN, keyCode)
-                current.injectKey(downTime, KeyEvent.ACTION_UP, keyCode)
+                current.block()
             } catch (e: Exception) {
                 val cause = (e as? InvocationTargetException)?.targetException ?: e
-                Log.w("BetterKeyNav", "Failed to inject key event via Shizuku", cause)
+                Log.w("BetterKeyNav", "Failed to inject event via Shizuku", cause)
                 onMain {
                     if (handle === current) {
                         handle = null
                         refreshState()
                     }
                 }
+            } finally {
+                onDone()
             }
         }
         return true

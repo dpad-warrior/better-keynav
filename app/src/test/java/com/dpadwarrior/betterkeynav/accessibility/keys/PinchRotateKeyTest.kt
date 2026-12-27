@@ -83,44 +83,14 @@ class PinchRotateKeyTest {
     }
 
     @Test
-    fun `no gesture while the keyboard is up`() {
-        h.screen.imeVisible = true
-
-        assertEquals(PASSED, h.press(pinchOut))
-
-        assertEquals(0, gesturesStarted)
-    }
-
-    @Test
-    fun `no gesture while touch lock is engaged`() {
+    fun `a gesture key works while touch lock is engaged`() {
         h.settings.touchLockKeyCode = KeyEvent.KEYCODE_SPACE
         h.hold(KeyEvent.KEYCODE_SPACE)
         assertTrue(h.blocker.blocking)
 
-        assertEquals(PASSED, h.press(rotateCw))
+        assertEquals(CONSUMED, h.press(rotateCw))
 
-        assertEquals(0, gesturesStarted)
-    }
-
-    @Test
-    fun `no gesture in Input Mode`() {
-        h.screen.root = window(textField(0, text = "hi").apply { focused = true })
-        h.press(KeyEvent.KEYCODE_ENTER)
-        assertTrue(h.banner.shown)
-
-        assertEquals(PASSED, h.press(pinchIn))
-
-        assertEquals(0, gesturesStarted)
-    }
-
-    @Test
-    fun `no gesture during Quick Jump`() {
-        h.settings.quickJumpKeyCode = KeyEvent.KEYCODE_M
-        assertEquals(CONSUMED, h.press(KeyEvent.KEYCODE_M))
-
-        h.press(pinchOut)
-
-        assertEquals(0, gesturesStarted)
+        assertEquals(1, gesturesStarted)
     }
 
     @Test

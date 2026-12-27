@@ -37,34 +37,14 @@ class GestureKeyTest {
     }
 
     @Test
-    fun `no tap while the keyboard is up`() {
-        h.screen.imeVisible = true
-
-        assertEquals(PASSED, h.press(tap))
-
-        assertEquals(0, h.screen.taps)
-    }
-
-    @Test
-    fun `no tap while touch lock is engaged`() {
+    fun `the tap key works while touch lock is engaged`() {
         h.settings.touchLockKeyCode = KeyEvent.KEYCODE_SPACE
         h.hold(KeyEvent.KEYCODE_SPACE)
         assertTrue(h.blocker.blocking)
 
-        assertEquals(PASSED, h.press(tap))
+        assertEquals(CONSUMED, h.press(tap))
 
-        assertEquals(0, h.screen.taps)
-    }
-
-    @Test
-    fun `no tap in Input Mode`() {
-        h.screen.root = window(textField(0, text = "hi").apply { focused = true })
-        h.press(KeyEvent.KEYCODE_ENTER)
-        assertTrue(h.banner.shown)
-
-        assertEquals(PASSED, h.press(tap))
-
-        assertEquals(0, h.screen.taps)
+        assertEquals(1, h.screen.taps)
     }
 
     @Test
@@ -185,14 +165,14 @@ class GestureKeyTest {
 
     @Test
     fun `a gesture key that can't start still has its DOWN, repeats and UP consumed`() {
-        h.screen.canSwipe = false
+        h.screen.canStart = false
 
         assertTrue(h.down(up))
         assertTrue(h.repeat(up, 1))
         assertTrue(h.up(up))
 
         // One-shot: the next press isn't swallowed.
-        h.screen.canSwipe = true
+        h.screen.canStart = true
         assertEquals(CONSUMED, h.press(up))
         assertEquals(listOf(SwipeDirection.UP), h.screen.swipes)
     }

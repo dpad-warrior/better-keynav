@@ -34,6 +34,7 @@ SHIZUKU_PERMISSION = "moe.shizuku.manager.permission.API_V23"
 LINUX = {
     "KEY_1": 2, "KEY_2": 3, "KEY_3": 4, "KEY_4": 5, "KEY_0": 11, "KEY_ENTER": 28,
     "KEY_I": 23, "KEY_J": 36, "KEY_K": 37, "KEY_L": 38, "KEY_N": 49, "KEY_M": 50,
+    "KEY_T": 20, "KEY_W": 17, "KEY_S": 31,
     "KEY_LEFTALT": 56, "KEY_BACK": 158,
 }
 
@@ -46,6 +47,15 @@ SETTINGS = {
     "quick_jump_key_code": 41,
     "touch_lock_key_code": 42,
     "click_modifier_key_code": 57,
+}
+
+# The gesture cases bind T as the tap key, and W and S as swipe up and down.
+GESTURE_SETTINGS = {
+    "tap_key_code": 48,
+    "swipe_up_key_code": 51,
+    "swipe_down_key_code": 47,
+    "swipe_mode": "QUICK",
+    "swipe_trigger": "DEDICATED",
 }
 
 # The app has no log line for "settings loaded"; a key sent sooner than this passes through unmapped.
@@ -109,6 +119,20 @@ def expect_app(pattern):
 
 def expect_testbed(pattern, timeout=10):
     return expect("Testbed", pattern, timeout)
+
+
+def expect_in_order(tag, patterns, timeout=10):
+    """Waits for log lines matching the regexes, each after the one before it."""
+    def find():
+        lines = log_lines(tag)
+        start = 0
+        for pattern in patterns:
+            index = next((i for i in range(start, len(lines)) if re.search(pattern, lines[i])), None)
+            if index is None:
+                return None
+            start = index + 1
+        return True
+    wait_until(find, f"{tag} /{'/ then /'.join(patterns)}/", timeout)
 
 
 def absent(tag, pattern):
@@ -180,11 +204,13 @@ def field(tag, payload):
 
 
 def encode_preferences(values):
-    """The Preferences DataStore file format, for booleans and non-negative ints."""
+    """The Preferences DataStore file format, for booleans, non-negative ints and strings."""
     out = b""
     for key, value in values.items():
         if isinstance(value, bool):
             encoded = b"\x08" + varint(int(value))
+        elif isinstance(value, str):
+            encoded = field(0x2A, value.encode())  # Value.string, field 5, length-delimited.
         else:
             encoded = b"\x18" + varint(value)
         out += field(0x0A, field(0x0A, key.encode()) + field(0x12, encoded))
@@ -322,6 +348,15 @@ def expect_dpad(key, direction, focus):
     expect_testbed(f"^focus {focus}$")
     absent("Testbed", f"^key \\w+ KEYCODE_{key.removeprefix('KEY_')}$")
     absent("BetterKeyNav", "injectInputEvent rejected|Failed to inject key event")
+
+
+def expect_gesture_ran():
+    """A gesture the app dispatched wasn't cancelled, refused or dropped on the way."""
+    absent("BetterKeyNav", r"(cancelled|not dispatched|not injected)$")
+
+
+def scroll_ys():
+    return [int(m.group(1)) for line in log_lines("Testbed") if (m := re.match(r"scroll y=(\d+)$", line))]
 
 
 def expect_dropped(state):
@@ -505,6 +540,70 @@ def run(args):
         clear_log()
         press("KEY_N", hold=1.5)
         expect_app("Touch lock disabled")
+
+    # The app's own gesture lines are debug-build logs, which is the build this script installs.
+    with checking("Tap key: a press clicks and a hold long-clicks", reset):
+        restart_app({**SETTINGS, **GESTURE_SETTINGS})
+        open_screen("easy")
+        press("KEY_T")
+        expect_app(r"^Press: bounds=")
+        expect_testbed("^click A$")
+        expect_gesture_ran()
+        absent("Testbed", r"^key \w+ KEYCODE_T$")
+        clear_log()
+        press("KEY_T", hold=1.5)
+        expect_testbed("^longclick A$")
+        expect_gesture_ran()
+        absent("Testbed", "^click A$")
+        absent("Testbed", r"^key \w+ KEYCODE_T$")
+
+    # Never asserts an exact distance: only that the screen scrolled the way the swipe went.
+    with checking("Quick swipe: up scrolls down, down scrolls back", reset):
+        restart_app({**SETTINGS, **GESTURE_SETTINGS})
+        open_screen("tall")
+        press("KEY_W")
+        expect_app(r"^Swipe UP \(QUICK\):")
+        wait_until(lambda: any(y > 0 for y in scroll_ys()), "the tall element to scroll down")
+        time.sleep(1)
+        after_up = scroll_ys()[-1]
+        expect_gesture_ran()
+        clear_log()
+        press("KEY_S")
+        expect_app(r"^Swipe DOWN \(QUICK\):")
+        wait_until(lambda: any(y < after_up for y in scroll_ys()), "the tall element to scroll up")
+        expect_gesture_ran()
+        absent("Testbed", r"^key \w+ KEYCODE_(W|S)$")
+
+    def lock_and_tap(route):
+        restart_app({**SETTINGS, **GESTURE_SETTINGS, "locked_gesture_route": route})
+        open_screen("easy")
+        press("KEY_N", hold=1.5)
+        expect_app("Touch lock enabled")
+        clear_log()
+        press("KEY_T")
+        expect_testbed("^click A$")
+
+    with checking("Touch Lock: Pause lock lets a tap through", reset):
+        lock_and_tap("PAUSE_LOCK")
+        expect_in_order("BetterKeyNav", ["^Touch blocking paused for a gesture$",
+                                         "^Touch blocking resumed after a gesture$"])
+        absent("BetterKeyNav", "^Keep lock needs Shizuku")
+
+    with checking("Touch Lock: Keep lock lets a tap through without pausing", reset):
+        if not shizuku_running():
+            start_shizuku()
+        lock_and_tap("SHIZUKU")
+        expect_gesture_ran()
+        absent("BetterKeyNav", "^Touch blocking paused for a gesture$")
+        absent("BetterKeyNav", "^Keep lock needs Shizuku")
+
+    with checking("Touch Lock: Keep lock without Shizuku pauses the lock", reset):
+        stop_shizuku()
+        lock_and_tap("SHIZUKU")
+        expect_in_order("BetterKeyNav", ["^Keep lock needs Shizuku. Gestures pause the lock for now$",
+                                         "^Touch blocking paused for a gesture$",
+                                         "^Touch blocking resumed after a gesture$"])
+        start_shizuku()
 
     with checking("App disabled: keys pass through", reset):
         restart_app({**SETTINGS, "app_enabled": False})

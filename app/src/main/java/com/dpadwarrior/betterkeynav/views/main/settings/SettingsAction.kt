@@ -1,6 +1,7 @@
 package com.dpadwarrior.betterkeynav.views.main.settings
 
 import com.dpadwarrior.betterkeynav.accessibility.AppFilterMode
+import com.dpadwarrior.betterkeynav.accessibility.LockedGestureRoute
 import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
 import com.dpadwarrior.betterkeynav.accessibility.SwipeMode
 import com.dpadwarrior.betterkeynav.accessibility.SwipeTrigger
@@ -17,6 +18,7 @@ sealed class SettingsAction {
     data class SetScrollTallFocus(val enabled: Boolean) : SettingsAction()
     data class SetDpadMode(val enabled: Boolean) : SettingsAction()
     data class SetHintStyle(val style: QuickJumpHintStyle) : SettingsAction()
+    data class SetLockedGestureRoute(val route: LockedGestureRoute) : SettingsAction()
     data class SetSwipeMode(val mode: SwipeMode) : SettingsAction()
     data class SetShowGestureCue(val show: Boolean) : SettingsAction()
     data class SetSwipeTrigger(val trigger: SwipeTrigger) : SettingsAction()

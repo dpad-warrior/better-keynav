@@ -14,6 +14,7 @@ import com.dpadwarrior.betterkeynav.accessibility.scroll.ScrollNode
 import com.dpadwarrior.betterkeynav.accessibility.scroll.TallFocusScroll
 import com.dpadwarrior.betterkeynav.accessibility.scroll.TallFocusScrollDecision
 import com.dpadwarrior.betterkeynav.accessibility.scroll.VerticalDirection
+import com.dpadwarrior.betterkeynav.shizuku.ShizukuState
 
 /**
  * Decides for each hardware key event whether to consume it, replace it or pass it on, and holds
@@ -128,6 +129,18 @@ class KeyPipeline(
     private var touchBlockingActive = false
     private var touchBlockingViaInputFilter = false
 
+    // True while a gesture has the blocking lifted so it can get through: touchBlockingActive
+    // stays what the lock says, but the input filter / shield are off until the gesture ends
+    // (see pauseTouchBlocking, resumeTouchBlocking).
+    private var touchPausedForGesture = false
+
+    // Whether this lock engagement has already told the user Shizuku isn't connected.
+    private var shizukuFallbackToastShown = false
+
+    init {
+        screen.onGesturesIdle = ::resumeTouchBlocking
+    }
+
     // Non-null while Quick Jump mode is active. Only touched from key and accessibility events,
     // which the platform always delivers on the service's main thread, so no synchronization needed.
     // Holds every hint target across all pages; a hint press acts within the current page.
@@ -236,10 +249,15 @@ class KeyPipeline(
         cancelSwipeModePress()
         // The held key's UP is still consumed (heldGestureKey stays): the app never got its DOWN.
         screen.cancelGestures()
+        resumeTouchBlocking()
     }
 
-    /** Hint keys must not outlive the screen: the next thing typed may be a lockscreen password. */
+    /**
+     * Hint keys must not outlive the screen: the next thing typed may be a lockscreen password.
+     * A running gesture is cancelled too, so it can't carry on over the lockscreen.
+     */
     fun onScreenOff() {
+        screen.cancelGestures()
         if (quickJumpTargets == null) return
         Log.d("BetterKeyNav", "Quick Jump closed: screen off")
         exitQuickJump()
@@ -434,8 +452,8 @@ class KeyPipeline(
     /**
      * Long-press detection for the Switch gesture mode binding, modeled on [handleTouchLockKey].
      * Skipped while Quick Jump is open (so the key can double as the click modifier in hint
-     * mode), in Input Mode and in System UI text fields, and while the keyboard is up or touch
-     * lock is on, where gesture keys don't act either. Returns true if the event was consumed here.
+     * mode), in Input Mode and in System UI text fields, and while the keyboard is up, where
+     * gesture keys don't act either. Returns true if the event was consumed here.
      */
     private fun handleSwipeModeKey(event: KeyInput): Boolean {
         val modeKey = settings.swipeModeKeyCode ?: return false
@@ -445,7 +463,7 @@ class KeyPipeline(
             KeyEvent.ACTION_DOWN -> {
                 // Only gate the start of a press, so an UP whose DOWN we withheld is still resolved.
                 if (swipeModePendingDown == null && !swipeModeLongPressFired) {
-                    if (quickJumpTargets != null || isInputModeActive || touchLockEngaged ||
+                    if (quickJumpTargets != null || isInputModeActive ||
                         screen.isImeVisible() || isSystemUiTextFieldFocused()) return false
                     swipeModePendingDown = event.copy()
                     longPressTimer.schedule(swipeModeLongPressRunnable)
@@ -496,6 +514,7 @@ class KeyPipeline(
     private fun setTouchLocked(locked: Boolean) {
         if (locked == touchLockEngaged) return
         touchLockEngaged = locked
+        shizukuFallbackToastShown = false
         if (locked) touchLockForegroundPackage = currentForegroundPackage()
         syncTouchBlocking()
         showTouchLockToast(
@@ -535,17 +554,45 @@ class KeyPipeline(
         val shouldBlock = touchLockEngaged && isTouchLockAppliedTo(touchLockForegroundPackage)
         if (shouldBlock == touchBlockingActive) return
         touchBlockingActive = shouldBlock
-        if (shouldBlock) {
-            touchBlockingViaInputFilter = touchBlocker.canUseInputFilter()
+        if (shouldBlock) touchBlockingViaInputFilter = touchBlocker.canUseInputFilter()
+        // Blocking that starts mid-gesture (e.g. switching into a locked app) would capture and
+        // cancel the gesture's own touches: hold it back like a pause until the gesture lifts.
+        if (shouldBlock && !touchPausedForGesture && screen.isGestureActive()) touchPausedForGesture = true
+        // Lifted for a gesture: it's off already, and comes back (or not) when the gesture ends.
+        if (!touchPausedForGesture) applyTouchBlocking(shouldBlock)
+        Log.d(
+            "BetterKeyNav",
+            "Touch blocking ${if (shouldBlock) "on" else "off"} for $touchLockForegroundPackage " +
+                "(${if (touchBlockingViaInputFilter) "input filter" else "overlay"}" +
+                "${if (touchPausedForGesture) ", paused for a gesture" else ""})"
+        )
+    }
+
+    private fun applyTouchBlocking(block: Boolean) {
+        if (block) {
             if (touchBlockingViaInputFilter) touchBlocker.setInputFilter(true) else touchBlocker.showShield()
         } else {
             if (touchBlockingViaInputFilter) touchBlocker.setInputFilter(false) else touchBlocker.hideShield()
         }
-        Log.d(
-            "BetterKeyNav",
-            "Touch blocking ${if (shouldBlock) "on" else "off"} for $touchLockForegroundPackage " +
-                "(${if (touchBlockingViaInputFilter) "input filter" else "overlay"})"
-        )
+    }
+
+    /** Lifts the blocking so a gesture's touches get through, until [resumeTouchBlocking]. */
+    private fun pauseTouchBlocking() {
+        if (!touchBlockingActive || touchPausedForGesture) return
+        touchPausedForGesture = true
+        applyTouchBlocking(false)
+        Log.d("BetterKeyNav", "Touch blocking paused for a gesture")
+    }
+
+    /**
+     * Ends a pause once no gesture is running or queued. The lock's state now decides: if it was
+     * switched off meanwhile it stays off, if it's on the blocking comes back.
+     */
+    private fun resumeTouchBlocking() {
+        if (!touchPausedForGesture || screen.isGestureActive()) return
+        touchPausedForGesture = false
+        if (touchBlockingActive) applyTouchBlocking(true)
+        Log.d("BetterKeyNav", "Touch blocking resumed after a gesture")
     }
 
     private fun isTouchLockAppliedTo(packageName: String?): Boolean {
@@ -706,7 +753,7 @@ class KeyPipeline(
             // runs first so the move starts from the restored focus.
             // With the swipe modifier held, a D-pad key swipes that way instead of moving focus.
             // Before the gate below, which would otherwise swallow it while a swipe is running.
-            if (!imeVisible && !touchLockEngaged && handleSwipeModifierKey(event, rootNode)) {
+            if (!imeVisible && handleSwipeModifierKey(event, rootNode)) {
                 rootNode.recycle()
                 return true
             }
@@ -732,10 +779,10 @@ class KeyPipeline(
             }
 
             // Gesture bindings: Quick Jump is modal and returned earlier, Input Mode and System UI
-            // text fields above. Nothing is dispatched while touch lock is engaged or the
-            // on-screen keyboard is up (so real typing isn't hijacked); the key then falls
-            // through to the rest of the pipeline.
-            if (!imeVisible && !touchLockEngaged && handleGestureKey(event, rootNode)) {
+            // text fields above. Nothing is dispatched while the on-screen keyboard is up (so real
+            // typing isn't hijacked); the key then falls through to the rest of the pipeline.
+            // Touch lock doesn't stop them: see routeGesture.
+            if (!imeVisible && handleGestureKey(event, rootNode)) {
                 rootNode.recycle()
                 return true
             }
@@ -885,17 +932,43 @@ class KeyPipeline(
     }
 
     /** What pressing [keyCode] starts, or null if it isn't a gesture key. Pinch and rotate act under either trigger. */
-    private fun gestureStarterFor(keyCode: Int): ((ScreenNode) -> Boolean)? {
+    private fun gestureStarterFor(keyCode: Int): ((ScreenNode, GestureRoute) -> Boolean)? {
         val mode = settings.swipeMode
-        if (keyCode == settings.tapKeyCode) return { screen.startTap(it) }
-        swipeDirectionFor(keyCode)?.let { direction -> return { screen.startSwipe(it, direction, mode) } }
+        if (keyCode == settings.tapKeyCode) return { root, route -> screen.startTap(root, route) }
+        swipeDirectionFor(keyCode)?.let { direction ->
+            return { root, route -> screen.startSwipe(root, direction, mode, route) }
+        }
         return when (keyCode) {
-            settings.pinchOutKeyCode -> ({ root: ScreenNode -> screen.startPinch(root, PinchDirection.OUT, mode) })
-            settings.pinchInKeyCode -> ({ root: ScreenNode -> screen.startPinch(root, PinchDirection.IN, mode) })
-            settings.rotateCwKeyCode -> ({ root: ScreenNode -> screen.startRotate(root, RotateDirection.CW, mode) })
-            settings.rotateCcwKeyCode -> ({ root: ScreenNode -> screen.startRotate(root, RotateDirection.CCW, mode) })
+            settings.pinchOutKeyCode -> ({ root, route -> screen.startPinch(root, PinchDirection.OUT, mode, route) })
+            settings.pinchInKeyCode -> ({ root, route -> screen.startPinch(root, PinchDirection.IN, mode, route) })
+            settings.rotateCwKeyCode -> ({ root, route -> screen.startRotate(root, RotateDirection.CW, mode, route) })
+            settings.rotateCcwKeyCode -> ({ root, route -> screen.startRotate(root, RotateDirection.CCW, mode, route) })
             else -> null
         }
+    }
+
+    /**
+     * Starts a gesture with [start], handing it the route that gets it past Touch lock. Under
+     * [GestureRoute.PAUSE_LOCK] the blocking is lifted first and comes back when no gesture is
+     * left (see [resumeTouchBlocking]), at once if this one didn't start.
+     */
+    private fun startGesture(start: (GestureRoute) -> Boolean): Boolean {
+        val route = GestureRoute.decide(
+            locked = touchBlockingActive,
+            setting = settings.lockedGestureRoute,
+            injectorReady = injector.state.value == ShizukuState.READY
+        )
+        if (route == GestureRoute.PAUSE_LOCK) {
+            if (settings.lockedGestureRoute == LockedGestureRoute.SHIZUKU && !shizukuFallbackToastShown) {
+                shizukuFallbackToastShown = true
+                Log.d("BetterKeyNav", "Keep lock needs Shizuku. Gestures pause the lock for now")
+                statusToast.show("Keep lock needs Shizuku. Gestures pause the lock for now")
+            }
+            pauseTouchBlocking()
+        }
+        val started = start(route)
+        if (!started && !screen.isGestureActive()) resumeTouchBlocking()
+        return started
     }
 
     /**
@@ -903,14 +976,14 @@ class KeyPipeline(
      * tap key presses and holds a finger, a swipe, pinch or rotate key moves them, and in
      * [SwipeMode.HOLD] keeps moving while the key is held (the swipe mode key is a long press, see
      * [handleSwipeModeKey]). The UP (see [onKeyEvent]) ends it. The DOWN, its repeats and the UP
-     * are all consumed, but only when the DOWN was: a key pressed while this didn't apply (touch
-     * lock, the keyboard) passes its UP and repeats to the app. Returns true if [event] was consumed.
+     * are all consumed, but only when the DOWN was: a key pressed while this didn't apply (the
+     * keyboard) passes its UP and repeats to the app. Returns true if [event] was consumed.
      */
     private fun handleGestureKey(event: KeyInput, rootNode: ScreenNode): Boolean {
         val start = gestureStarterFor(event.keyCode) ?: return false
         if (event.action != KeyEvent.ACTION_DOWN) return false
         if (event.repeatCount > 0) return event.keyCode in gestureKeyUpsToSwallow
-        if (start(rootNode)) heldGestureKey = event.keyCode else gestureKeyUpsToSwallow += event.keyCode
+        if (startGesture { start(rootNode, it) }) heldGestureKey = event.keyCode else gestureKeyUpsToSwallow += event.keyCode
         return true
     }
 
@@ -934,7 +1007,7 @@ class KeyPipeline(
             else -> return false
         }
         if (event.repeatCount == 0) {
-            if (screen.startSwipe(rootNode, direction, settings.swipeMode)) {
+            if (startGesture { screen.startSwipe(rootNode, direction, settings.swipeMode, it) }) {
                 heldGestureKey = event.keyCode
             } else {
                 gestureKeyUpsToSwallow += event.keyCode

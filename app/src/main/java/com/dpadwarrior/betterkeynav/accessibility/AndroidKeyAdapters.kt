@@ -79,7 +79,8 @@ class AccessibilityScreenNode(val node: AccessibilityNodeInfo) : ScreenNode {
 
 class ServiceKeyScreen(
     private val service: AccessibilityService,
-    private val showGestureCue: () -> Boolean = { true }
+    private val showGestureCue: () -> Boolean = { true },
+    private val motionInjector: MotionInjector? = null
 ) : KeyScreen {
 
     private val appConfigs = AppConfigLoader.configs
@@ -233,7 +234,7 @@ class ServiceKeyScreen(
         return service.dispatchGesture(gesture, null, null)
     }
 
-    private val gestures by lazy { GestureDispatcher(service, showGestureCue) }
+    private val gestures by lazy { GestureDispatcher(service, showGestureCue, motionInjector) }
     private val handler = Handler(Looper.getMainLooper())
 
     // Where focus goes back once a gesture ends (see FocusRestore): the focused element's
@@ -254,17 +255,19 @@ class ServiceKeyScreen(
     }
     private var queued: QueuedGesture? = null
 
-    override fun startSwipe(root: ScreenNode, direction: SwipeDirection, mode: SwipeMode) =
-        start(root, "Swipe $direction") { gestures.startSwipe(it, direction, mode, ::onGestureDone) }
+    override var onGesturesIdle: () -> Unit = {}
 
-    override fun startPinch(root: ScreenNode, direction: PinchDirection, mode: SwipeMode) =
-        start(root, "Pinch $direction") { gestures.startPinch(it, direction, mode, ::onGestureDone) }
+    override fun startSwipe(root: ScreenNode, direction: SwipeDirection, mode: SwipeMode, route: GestureRoute) =
+        start(root, "Swipe $direction") { gestures.startSwipe(it, direction, mode, ::onGestureDone, route) }
 
-    override fun startRotate(root: ScreenNode, direction: RotateDirection, mode: SwipeMode) =
-        start(root, "Rotate $direction") { gestures.startRotate(it, direction, mode, ::onGestureDone) }
+    override fun startPinch(root: ScreenNode, direction: PinchDirection, mode: SwipeMode, route: GestureRoute) =
+        start(root, "Pinch $direction") { gestures.startPinch(it, direction, mode, ::onGestureDone, route) }
 
-    override fun startTap(root: ScreenNode) =
-        start(root, "Tap") { gestures.startPress(it, ::onGestureDone) }
+    override fun startRotate(root: ScreenNode, direction: RotateDirection, mode: SwipeMode, route: GestureRoute) =
+        start(root, "Rotate $direction") { gestures.startRotate(it, direction, mode, ::onGestureDone, route) }
+
+    override fun startTap(root: ScreenNode, route: GestureRoute) =
+        start(root, "Tap") { gestures.startPress(it, ::onGestureDone, route) }
 
     override fun endGesture() {
         val waiting = queued
@@ -274,6 +277,7 @@ class ServiceKeyScreen(
     override fun cancelGestures() {
         queued = null
         gestures.release()
+        if (!gestures.isBusy) onGesturesIdle()
     }
 
     private fun start(root: ScreenNode, label: String, begin: (GestureBounds) -> Boolean): Boolean {
@@ -349,16 +353,22 @@ class ServiceKeyScreen(
             // Give the content a moment to settle (a fling, a swiped-away row) before looking.
             restorePending = true
             handler.postDelayed(restoreFocus, RESTORE_FOCUS_DELAY_MS)
+            onGesturesIdle()
             return
         }
         queued = null
         restoreFocusAfterGesture()
-        val root = activeRoot() ?: return
-        if (windowIdOf(root) != next.windowId) {
-            if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "${next.label}: window changed, queued gesture dropped")
+        val root = activeRoot()
+        if (root == null) {
+            onGesturesIdle()
             return
         }
-        if (beginGesture(root, next) && next.released) gestures.release()
+        if (windowIdOf(root) != next.windowId) {
+            if (BuildConfig.DEBUG) Log.d("BetterKeyNav", "${next.label}: window changed, queued gesture dropped")
+            onGesturesIdle()
+            return
+        }
+        if (!beginGesture(root, next)) onGesturesIdle() else if (next.released) gestures.release()
     }
 
     /**
