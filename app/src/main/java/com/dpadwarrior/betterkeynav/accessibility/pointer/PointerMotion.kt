@@ -5,7 +5,15 @@ import com.dpadwarrior.betterkeynav.accessibility.hints.HintBounds
 import kotlin.math.sqrt
 
 enum class PointerDirection(val dx: Int, val dy: Int) {
-    UP(0, -1), DOWN(0, 1), LEFT(-1, 0), RIGHT(1, 0)
+    UP(0, -1), DOWN(0, 1), LEFT(-1, 0), RIGHT(1, 0);
+
+    val opposite: PointerDirection
+        get() = when (this) {
+            UP -> DOWN
+            DOWN -> UP
+            LEFT -> RIGHT
+            RIGHT -> LEFT
+        }
 }
 
 /**
@@ -26,6 +34,17 @@ class PointerMotion(area: HintBounds) {
     val isMoving: Boolean get() = held.isNotEmpty()
 
     private val side: Int get() = minOf(area.right - area.left, area.bottom - area.top)
+
+    /** The held directions that push against an edge, where the arrow can't follow. */
+    val pushedEdges: List<PointerDirection>
+        get() = held.filter { isAtEdge(it) && it.opposite !in held }
+
+    fun isAtEdge(direction: PointerDirection): Boolean = when (direction) {
+        PointerDirection.UP -> y <= area.top
+        PointerDirection.DOWN -> y >= area.bottom - 1f
+        PointerDirection.LEFT -> x <= area.left
+        PointerDirection.RIGHT -> x >= area.right - 1f
+    }
 
     /** The screen may have been turned since the last move. */
     fun moveInto(area: HintBounds) {
@@ -86,7 +105,7 @@ class PointerMotion(area: HintBounds) {
 
     private fun inner(low: Int, high: Int, screenLow: Int, screenHigh: Int): IntRange {
         val margin = side / 10
-        val inner = maxOf(low, screenLow + margin)..minOf(high, screenHigh - margin)
+        val inner = maxOf(low, screenLow + margin)..minOf(high - 1, screenHigh - margin)
         // Something thin along the edge has no part away from it.
         return if (inner.isEmpty()) low..high - 1 else inner
     }

@@ -147,6 +147,16 @@ fun SettingsPageRow(
             dimmed = dimmed
         )
 
+        FocusStop.POINTER_EDGE_SCROLL -> SettingRow(
+            stop = FocusStop.POINTER_EDGE_SCROLL,
+            stops = stops,
+            title = "Scroll at the edges",
+            description = "Push the arrow against an edge of the screen to scroll that way",
+            checked = state.pointerEdgeScroll,
+            onClick = { onAction(SettingsAction.SetPointerEdgeScroll(!state.pointerEdgeScroll)) },
+            dimmed = dimmed
+        )
+
         FocusStop.GESTURE_KEY -> KeyBindingRow(
             target = KeyBindingTarget.GESTURE,
             state = state,

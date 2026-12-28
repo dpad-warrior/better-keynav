@@ -74,6 +74,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         state.copy(pointerSpeed = speed)
     }.combine(prefs.pointerAcceleration) { state, acceleration ->
         state.copy(pointerAcceleration = acceleration)
+    }.combine(prefs.pointerEdgeScroll) { state, enabled ->
+        state.copy(pointerEdgeScroll = enabled)
     }.combine(prefs.isPausedDuringCalls) { state, pauseDuringCalls ->
         state.copy(pauseDuringCalls = pauseDuringCalls)
     }.combine(prefs.touchLockKeyCode) { state, touchLockKeyCode ->
@@ -133,6 +135,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             is SettingsAction.SetHintHoldAction -> launch { prefs.setHintHoldAction(action.action) }
             is SettingsAction.SetPointerSpeed -> launch { prefs.setPointerSpeed(action.speed) }
             is SettingsAction.SetPointerAcceleration -> launch { prefs.setPointerAcceleration(action.acceleration) }
+            is SettingsAction.SetPointerEdgeScroll -> launch { prefs.setPointerEdgeScroll(action.enabled) }
             is SettingsAction.SetOverlayColor -> launch { prefs.setOverlayColor(action.color) }
             is SettingsAction.SetOverlayOpacity -> launch { prefs.setOverlayOpacity(action.percent) }
             is SettingsAction.SetKey -> launch { bindKey(action.target, action.keyCode) }

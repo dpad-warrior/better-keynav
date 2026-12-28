@@ -205,6 +205,9 @@ interface KeySettings {
     val pointerKeyCode: Int?
     val pointerSpeed: PointerSpeed
     val pointerAcceleration: PointerAcceleration
+
+    /** Pushing the pointer against an edge of the screen scrolls that way. */
+    val pointerEdgeScroll: Boolean
     val touchLockKeyCode: Int?
     val touchLockAppFilterMode: AppFilterMode
     val touchLockAppList: Set<String>
@@ -242,6 +245,7 @@ class MutableKeySettings(private val capturingKey: () -> Boolean = { false }) : 
     @Volatile override var pointerKeyCode: Int? = null
     @Volatile override var pointerSpeed = PointerSpeed.NORMAL
     @Volatile override var pointerAcceleration = PointerAcceleration.NORMAL
+    @Volatile override var pointerEdgeScroll = true
     @Volatile override var touchLockKeyCode: Int? = null
     @Volatile override var touchLockAppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED
     @Volatile override var touchLockAppList: Set<String> = emptySet()

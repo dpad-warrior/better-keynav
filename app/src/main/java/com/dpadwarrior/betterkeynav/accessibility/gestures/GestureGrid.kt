@@ -16,8 +16,15 @@ sealed class GesturePlan {
     data class LongPress(val point: GesturePoint) : GesturePlan()
     data class DoubleTap(val point: GesturePoint) : GesturePlan()
 
-    /** A finger drawn through [points]: a quick flick, or a slow drag with [slow]. */
-    data class Swipe(val points: List<GesturePoint>, val slow: Boolean) : GesturePlan()
+    /**
+     * A finger drawn through [points]: a quick flick, or a slow drag with [slow]. [steady] is in
+     * between, for swipes that follow each other: flicks would add up to a wild fling.
+     */
+    data class Swipe(
+        val points: List<GesturePoint>,
+        val slow: Boolean,
+        val steady: Boolean = false,
+    ) : GesturePlan()
 
     /**
      * Two fingers moving at once, each along its own path: apart to zoom in ([zoom] > 0),

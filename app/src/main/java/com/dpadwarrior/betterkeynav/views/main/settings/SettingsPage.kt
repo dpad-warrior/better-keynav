@@ -40,7 +40,11 @@ enum class SettingsPage(
         "Pointer", "Mouse arrow on the D-pad",
         R.drawable.ic_pointer, FocusStop.PAGE_POINTER, KeyBindingTarget.POINTER,
         "The key shows and hides the arrow. The D-pad moves it, OK taps, and 2, 4, 6 and 8 scroll.",
-        PageSection(null, FocusStop.POINTER_KEY, FocusStop.POINTER_SPEED, FocusStop.POINTER_ACCELERATION),
+        PageSection(
+            null,
+            FocusStop.POINTER_KEY, FocusStop.POINTER_SPEED, FocusStop.POINTER_ACCELERATION,
+            FocusStop.POINTER_EDGE_SCROLL,
+        ),
     ),
     GESTURES(
         "Gesture grid", "Swipes from the keypad",

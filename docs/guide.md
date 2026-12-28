@@ -66,11 +66,13 @@ An arrow you move with the D-pad, for places Quick Jump finds nothing to label: 
 | D-pad | Moves the arrow. Hold it to go faster |
 | OK | Taps at the arrow |
 | OK, held | Long press |
+| D-pad, at an edge | Scrolls that way. Hold it to keep scrolling |
 | `2` / `8` | Scroll up / down |
 | `4` / `6` | Scroll left / right |
 
 - **Speed** sets how fast the arrow goes. **Acceleration** sets how much it speeds up while you hold a direction: **Off** keeps it steady, **High** starts slow and crosses the screen quickly. You can try them with the pointer open.
 - Scrolling moves the list under the arrow. Where nothing scrolls that way, it does nothing.
+- **Scroll at the edges** makes the arrow scroll when you push it against an edge of the screen. It's on by default.
 - Every other key works as usual, Back included.
 - While you type, the pointer hides and your keys write. It comes back afterwards.
 - It closes when the screen turns off, and can't touch while touch is locked.

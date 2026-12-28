@@ -54,6 +54,11 @@ class KeyPipeline(
         // edge to count as cut off by it.
         private const val TALL_FOCUS_EDGE_TOLERANCE_DP = 4
 
+        // How long the pointer pushes against an edge before it scrolls, so that just getting there
+        // doesn't, and when it gives up, in case the key's UP was lost.
+        private const val EDGE_PAUSE_MS = 250L
+        private const val EDGE_MAX_MS = 30_000L
+
         // Guards the ancestor walk against a malformed (cyclic) node tree.
         private const val MAX_ANCESTOR_DEPTH = 100
 
@@ -227,6 +232,11 @@ class KeyPipeline(
     // OK is down on the pointer: a tap on its UP, a long press once the timer fires.
     private var pointerOkDown = false
     private var pointerScrolling = false
+
+    // How long the pointer has pushed against an edge, and the edges with nothing left to scroll
+    // until the next press.
+    private var pointerEdgeMs = 0L
+    private val pointerEdgesDone = mutableSetOf<PointerDirection>()
     private val pointerHoldRunnable = Runnable { touchAtPointer(long = true) }
 
     // Like [quickJumpKeysDown], for keys the pointer consumed.
@@ -1795,8 +1805,12 @@ class KeyPipeline(
             event.keyCode == settings.pointerKeyCode -> exitPointer()
             direction != null -> {
                 pointer.moveInto(screen.screenArea())
+                // Already at the edge, a press can only mean to scroll.
+                pointerEdgeMs = if (pointer.isAtEdge(direction)) EDGE_PAUSE_MS else 0
+                pointerEdgesDone.clear()
                 pointer.press(direction)
                 pointerOverlay.show(pointer.point, pointerOkDown)
+                scrollAtEdge(pointer, elapsedMs = 0)
                 frameTicker.start(::onPointerFrame)
             }
             isPointerOkKey(event.keyCode) -> {
@@ -1813,12 +1827,43 @@ class KeyPipeline(
 
     private fun onPointerFrame(elapsedMs: Long) {
         val pointer = pointer
-        // At the edge there's nothing left to do, even if the key's UP never comes.
-        if (pointer == null || !pointer.step(elapsedMs, settings.pointerSpeed, settings.pointerAcceleration)) {
+        if (pointer == null) {
             frameTicker.stop()
             return
         }
-        pointerOverlay.show(pointer.point, pointerOkDown)
+        val moved = pointer.step(elapsedMs, settings.pointerSpeed, settings.pointerAcceleration)
+        if (moved) pointerOverlay.show(pointer.point, pointerOkDown)
+        val scrolls = scrollAtEdge(pointer, elapsedMs)
+        // At the edge there may be nothing left to do, even if the key's UP never comes.
+        if (!moved && !scrolls) frameTicker.stop()
+    }
+
+    /**
+     * Scrolls towards the edge the pointer is pushed against, again and again while the key is
+     * held. Returns false if there is nothing (more) to scroll.
+     */
+    private fun scrollAtEdge(pointer: PointerMotion, elapsedMs: Long): Boolean {
+        if (!settings.pointerEdgeScroll || touchBlockingActive) return false
+        val direction = pointer.pushedEdges.firstOrNull { it !in pointerEdgesDone }
+        if (direction == null) {
+            pointerEdgeMs = 0
+            return false
+        }
+        pointerEdgeMs += elapsedMs
+        if (pointerEdgeMs > EDGE_MAX_MS) return false
+        // Not under a press of OK, and another swipe would cut the last one short.
+        if (pointerEdgeMs < EDGE_PAUSE_MS || pointerOkDown || pointerScrolling) return true
+
+        val root = screen.activeRoot()
+        val path = PointerScroll.edgePath(root, pointer, direction)
+        root?.recycle()
+        Log.d("BetterKeyNav", "Pointer edge scroll $direction: ${if (path == null) "nothing to scroll" else "swipe"}")
+        if (path == null) {
+            pointerEdgesDone += direction
+        } else {
+            swipeAtPointer(GesturePlan.Swipe(path, slow = false, steady = true))
+        }
+        return true
     }
 
     private fun pointerDirectionFor(keyCode: Int): PointerDirection? = when {
@@ -1861,8 +1906,11 @@ class KeyPipeline(
             statusToast.show("Nothing to scroll ${direction.name.lowercase()} here")
             return
         }
+        swipeAtPointer(GesturePlan.Swipe(path, slow = false))
+    }
+
+    private fun swipeAtPointer(plan: GesturePlan.Swipe) {
         pointerScrolling = true
-        val plan = GesturePlan.Swipe(path, slow = false)
         if (!screen.performGesture(plan) { pointerScrolling = false }) pointerScrolling = false
     }
 

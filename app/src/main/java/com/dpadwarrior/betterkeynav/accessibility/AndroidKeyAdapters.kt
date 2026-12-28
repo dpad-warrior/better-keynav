@@ -206,7 +206,14 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
                 .addStroke(stroke(listOf(plan.point), DOUBLE_TAP_GAP_MS, TAP_MS))
             // A flick fast enough to fling a list; a drag slow enough not to.
             is GesturePlan.Swipe -> builder.addStroke(
-                stroke(plan.points, 0, if (plan.slow) DRAG_MS else FLICK_MS)
+                stroke(
+                    plan.points, 0,
+                    when {
+                        plan.slow -> DRAG_MS
+                        plan.steady -> STEADY_MS
+                        else -> FLICK_MS
+                    }
+                )
             )
             // Both fingers down together, moving at the same pace.
             is GesturePlan.TwoFinger -> {
@@ -233,6 +240,7 @@ class ServiceKeyScreen(private val service: AccessibilityService) : KeyScreen {
 
     private companion object {
         const val FLICK_MS = 250L
+        const val STEADY_MS = 450L
         const val PINCH_MS = 400L
         const val TWIRL_MS = 600L
         const val DRAG_MS = 1_200L

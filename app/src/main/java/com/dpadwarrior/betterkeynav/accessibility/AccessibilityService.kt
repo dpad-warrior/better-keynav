@@ -240,6 +240,7 @@ class BetterKeyNavAccessibilityService : AccessibilityService() {
         } }
         serviceScope.launch { prefs.pointerSpeed.collect { settings.pointerSpeed = it } }
         serviceScope.launch { prefs.pointerAcceleration.collect { settings.pointerAcceleration = it } }
+        serviceScope.launch { prefs.pointerEdgeScroll.collect { settings.pointerEdgeScroll = it } }
         serviceScope.launch { prefs.isPausedDuringCalls.collect {
             settings.pauseDuringCalls = it
             pipeline.onPhoneCallChanged()

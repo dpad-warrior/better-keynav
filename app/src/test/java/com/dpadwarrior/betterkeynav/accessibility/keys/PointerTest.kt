@@ -63,6 +63,7 @@ class PointerTest {
     @Test
     fun `it crosses the screen in about a second and stops at the edge`() {
         val h = open()
+        h.settings.pointerEdgeScroll = false
         h.down(right)
         h.ticker.run(1_200)
         assertEquals(479, h.pointerOverlay.point.x)
@@ -160,6 +161,7 @@ class PointerTest {
     @Test
     fun `scrolling from a corner stays off the edges`() {
         val h = open()
+        h.settings.pointerEdgeScroll = false
         h.down(right)
         h.down(up)
         h.ticker.run(3_000)
@@ -240,6 +242,137 @@ class PointerTest {
             h.press(digit)
         }
         assertEquals(4, h.screen.gestures.size)
+    }
+
+    private val down = KeyEvent.KEYCODE_DPAD_DOWN
+
+    /** A list between a title and a navigation bar, neither of which scrolls. */
+    private fun middleList(vararg actions: ScrollAction) = list(HintBounds(0, 60, 480, 580), *actions)
+
+    @Test
+    fun `pushing against an edge swipes the list while the key is held`() {
+        val list = middleList(ScrollAction.UP, ScrollAction.DOWN)
+        val h = open(list)
+        h.screen.gesturesFinishAtOnce = false
+        h.down(down)
+        h.ticker.run(1_000)
+        assertEquals(639, h.pointerOverlay.point.y)
+        h.ticker.run(500)
+
+        val points = h.scrollPoints()
+        assertTrue("$points", points.all { it.y in 60 until 580 })
+        assertTrue("the finger goes up", points[1].y < points[0].y)
+
+        h.screen.finishGesture()
+        h.ticker.run(20)
+        assertEquals("the next one waits for the last", 2, h.screen.gestures.size)
+
+        h.up(down)
+        h.screen.finishGesture()
+        h.ticker.run(500)
+        assertEquals(2, h.screen.gestures.size)
+    }
+
+    @Test
+    fun `at the edge a short press scrolls once, just getting there doesn't`() {
+        val h = open(middleList(ScrollAction.UP, ScrollAction.DOWN))
+        h.screen.gesturesFinishAtOnce = false
+        h.down(down)
+        while (h.pointerOverlay.point.y < 639) h.ticker.run(20)
+        h.up(down)
+        assertTrue(h.screen.gestures.isEmpty())
+
+        h.press(down)
+        assertEquals(1, h.screen.gestures.size)
+    }
+
+    @Test
+    fun `at the sides a carousel scrolls, not the list around it`() {
+        val carousel = list(HintBounds(20, 280, 460, 380), ScrollAction.FORWARD, ScrollAction.BACKWARD).sideways()
+        val around = list(HintBounds(0, 0, 480, 640), ScrollAction.DOWN, children = listOf(carousel))
+        val h = open(around)
+        h.screen.gesturesFinishAtOnce = false
+        h.down(right)
+        h.ticker.run(1_500)
+
+        val points = h.scrollPoints()
+        assertTrue("$points", points.all { it.y in 280 until 380 })
+        assertTrue("the finger goes left", points[1].x < points[0].x)
+    }
+
+    @Test
+    fun `at the edge a map gets a swipe, one at a time`() {
+        val h = open(FakeNode("map", bounds = HintBounds(0, 0, 480, 640)))
+        h.screen.gesturesFinishAtOnce = false
+        h.down(down)
+        h.ticker.run(3_000)
+        val points = h.scrollPoints()
+        assertTrue("the finger goes up", points[1].y < points[0].y)
+
+        h.screen.finishGesture()
+        h.ticker.run(20)
+        assertEquals(2, h.screen.gestures.size)
+    }
+
+    @Test
+    fun `the finger stays off a browser's bars, drawn over the page`() {
+        val screen = HintBounds(0, 0, 480, 640)
+        val top = FakeNode("top bar", bounds = HintBounds(0, 0, 480, 65))
+        val button = FakeNode("home", isClickable = true, bounds = HintBounds(200, 575, 280, 640))
+        val bottom = FakeNode("bottom bar", isClickable = true, bounds = HintBounds(0, 575, 480, 640), children = listOf(button))
+        val pages = listOf(
+            list(screen, ScrollAction.UP, ScrollAction.DOWN),
+            FakeNode("page that doesn't say it scrolls", bounds = screen),
+        )
+        for (page in pages) {
+            val content = FakeNode("content", bounds = screen, children = listOf(page))
+            val layer = FakeNode("layer", bounds = screen, children = listOf(bottom))
+            val h = open(FakeNode("root", bounds = screen, children = listOf(content, top, layer)))
+            h.settings.pointerEdgeScroll = false
+            h.down(down)
+            h.ticker.run(1_500)
+            h.press(KeyEvent.KEYCODE_8)
+
+            val points = h.scrollPoints()
+            assertTrue("$points", points.all { it.y in 65 until 575 })
+            assertTrue("the finger goes up", points[1].y < points[0].y)
+        }
+    }
+
+    @Test
+    fun `at the edge a list at its end isn't pulled`() {
+        val h = open(middleList(ScrollAction.DOWN))
+        h.down(up)
+        h.ticker.run(3_000)
+
+        assertTrue(h.screen.gestures.isEmpty())
+        assertFalse(h.ticker.running)
+    }
+
+    @Test
+    fun `a lost UP doesn't scroll forever`() {
+        val h = open(FakeNode("map", bounds = HintBounds(0, 0, 480, 640)))
+        h.down(down)
+        h.ticker.run(40_000)
+
+        assertTrue(h.screen.gestures.isNotEmpty())
+        assertFalse(h.ticker.running)
+    }
+
+    @Test
+    fun `the edges don't scroll with the setting off or touch locked`() {
+        val list = middleList(ScrollAction.UP, ScrollAction.DOWN)
+        val off = open(list)
+        off.settings.pointerEdgeScroll = false
+        val locked = open(list)
+        locked.settings.touchLockKeyCode = KeyEvent.KEYCODE_SPACE
+        locked.hold(KeyEvent.KEYCODE_SPACE)
+
+        for (h in listOf(off, locked)) {
+            h.down(down)
+            h.ticker.run(3_000)
+            assertTrue(h.screen.gestures.isEmpty())
+        }
     }
 
     @Test

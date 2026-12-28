@@ -36,6 +36,7 @@ data class SettingsState(
     val pointerKeyCode: Int? = null,
     val pointerSpeed: PointerSpeed = PointerSpeed.NORMAL,
     val pointerAcceleration: PointerAcceleration = PointerAcceleration.NORMAL,
+    val pointerEdgeScroll: Boolean = true,
     val pauseDuringCalls: Boolean = true,
     val touchLockAppFilterMode: AppFilterMode = AppFilterMode.ALL_EXCEPT_SELECTED,
     val touchLockAppList: Set<String> = emptySet(),

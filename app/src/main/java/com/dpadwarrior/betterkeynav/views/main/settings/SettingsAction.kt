@@ -26,6 +26,7 @@ sealed class SettingsAction {
     data class SetHintHoldAction(val action: HintHoldAction) : SettingsAction()
     data class SetPointerSpeed(val speed: PointerSpeed) : SettingsAction()
     data class SetPointerAcceleration(val acceleration: PointerAcceleration) : SettingsAction()
+    data class SetPointerEdgeScroll(val enabled: Boolean) : SettingsAction()
     data class SetOverlayColor(val color: OverlayColor) : SettingsAction()
     data class SetOverlayOpacity(val percent: Int) : SettingsAction()
 

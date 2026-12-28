@@ -69,6 +69,7 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
     private val POINTER_KEY_CODE = intSetting("pointer_key_code")
     private val POINTER_SPEED = stringSetting("pointer_speed")
     private val POINTER_ACCELERATION = stringSetting("pointer_acceleration")
+    private val POINTER_EDGE_SCROLL = booleanSetting("pointer_edge_scroll")
     private val PAUSE_DURING_CALLS = booleanSetting("pause_during_calls")
     private val TOUCH_LOCK_KEY_CODE = intSetting("touch_lock_key_code")
     private val TOUCH_LOCK_APP_FILTER_MODE = stringSetting("touch_lock_app_filter_mode")
@@ -202,6 +203,9 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
                 ?: PointerAcceleration.NORMAL
         }
 
+    val pointerEdgeScroll: Flow<Boolean> =
+        dataStore.data.map { prefs -> prefs[POINTER_EDGE_SCROLL] ?: true }
+
     val isPausedDuringCalls: Flow<Boolean> =
         dataStore.data.map { prefs -> prefs[PAUSE_DURING_CALLS] ?: true }
 
@@ -330,6 +334,10 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setPointerAcceleration(acceleration: PointerAcceleration) {
         dataStore.edit { prefs -> prefs[POINTER_ACCELERATION] = acceleration.name }
+    }
+
+    suspend fun setPointerEdgeScroll(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[POINTER_EDGE_SCROLL] = enabled }
     }
 
     suspend fun setPausedDuringCalls(paused: Boolean) {
