@@ -5,7 +5,6 @@ import com.dpadwarrior.betterkeynav.accessibility.QuickJumpHintStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 
 class QuickJumpTest {
@@ -29,6 +28,32 @@ class QuickJumpTest {
         assertEquals(0, buttons[2].clicks)
         assertFalse(h.overlay.shown)
         assertEquals(PASSED, h.press(KeyEvent.KEYCODE_2))
+    }
+
+    @Test
+    fun `a screen with nothing to label says so instead of silently eating the key`() {
+        val empty = Harness(window()).apply { settings.quickJumpKeyCode = KeyEvent.KEYCODE_M }
+
+        assertEquals(CONSUMED, empty.press(KeyEvent.KEYCODE_M))
+
+        assertFalse(empty.overlay.shown)
+        assertEquals(listOf("Nothing to jump to on this screen"), empty.toast.messages)
+        // Not left in a session: the next key reaches the app.
+        assertEquals(PASSED, empty.press(KeyEvent.KEYCODE_2))
+    }
+
+    @Test
+    fun `the Input Mode banner waits while Quick Jump is open`() {
+        open()
+        // The app opens its keyboard by itself while Quick Jump is up.
+        h.screen.imeVisible = true
+        h.pipeline.onWindowsChanged()
+        assertFalse("banners would overlap", h.banner.shown)
+
+        h.press(KeyEvent.KEYCODE_BACK)
+
+        assertFalse(h.overlay.shown)
+        assertTrue(h.banner.shown)
     }
 
     @Test
@@ -132,7 +157,6 @@ class QuickJumpTest {
         assertEquals(listOf("A", "B", "C", "D", "E", "F", "G", "H", "M", "N"), h.overlay.labels.take(10).map { it.first })
     }
 
-    @Ignore("Bug: with nothing to label, the toggle key's UP still reaches the app")
     @Test
     fun `with no targets the app sees nothing of the toggle key`() {
         h.screen.root = window()
