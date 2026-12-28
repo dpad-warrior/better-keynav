@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.1 (2026-12-28)
+
+
+### Features
+
+* **pointer:** push the arrow against an edge of the screen to scroll that way. It can be turned off
+
+
+### Bug Fixes
+
+* **pointer:** scrolling works in apps with a bar drawn over the page, such as a browser's bottom toolbar
+
 ## 1.1.0 (2026-12-26)
 
 
